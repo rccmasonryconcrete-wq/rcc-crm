@@ -1,0 +1,21 @@
+packages:
+  "framer-motion": "For smooth page transitions and interactive element animations"
+  "recharts": "For the dashboard job status and revenue charts"
+  "react-hook-form": "For robust form state management"
+  "@hookform/resolvers": "To integrate Zod schemas with react-hook-form"
+  "zod": "For strict runtime validation of form inputs before API calls"
+  "date-fns": "For clean, readable date formatting across the app"
+  "clsx": "For conditional class name merging"
+  "tailwind-merge": "For resolving Tailwind class conflicts safely"
+
+images:
+  - path: "artifacts/masonry-crm/public/images/sidebar-bg.png"
+    description: "Subtle dark warm gray concrete texture, moody lighting, very minimal, seamless abstract"
+    aspect_ratio: "9:16"
+  - path: "artifacts/masonry-crm/public/images/auth-bg.png"
+    description: "Beautiful modern architectural concrete wall with dramatic warm sunlight and deep shadows, minimalist"
+    aspect_ratio: "16:9"
+
+notes:
+  - App relies heavily on @workspace/api-client-react hooks
+  - Using wouter for routing with BASE_URL prefix support

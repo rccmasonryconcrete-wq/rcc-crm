@@ -1,0 +1,11 @@
+{
+  "name": "@workspace/api-spec",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "codegen": "orval --config ./orval.config.ts && node ./scripts/inject-expected-updated-at.mjs && node ./scripts/sync-api-zod-index.mjs && node ./scripts/patch-query-options.mjs"
+  },
+  "devDependencies": {
+    "orval": "^8.5.2"
+  }
+}

@@ -1,0 +1,6392 @@
+openapi: 3.1.0
+info:
+  title: Api
+  version: 0.1.0
+  description: Masonry & Concrete CRM API
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: health
+    description: Health operations
+  - name: clients
+    description: Client management
+  - name: jobs
+    description: Job management
+  - name: estimates
+    description: Estimate management
+  - name: invoices
+    description: Invoice management
+  - name: materials
+    description: Material management
+  - name: schedule
+    description: Schedule management
+  - name: dashboard
+    description: Dashboard metrics
+  - name: leads
+    description: Lead pipeline management
+  - name: photos
+    description: Job photo management (upload, list, delete) with optimistic-concurrency on the parent job.
+  - name: expenses
+    description: Job expense management (create, delete, receipt upload) with optimistic-concurrency on the parent job.
+  - name: documents
+    description: Job document management (upload, delete) with optimistic-concurrency on the parent job.
+  - name: worker-portal
+    description: Mobile worker portal endpoints used by field crews.
+  - name: job-requests
+    description: Internal Open Jobs marketplace requests and admin decisions.
+  - name: payroll
+    description: Payroll management (W2 hourly + 1099 per-job) with IL tax deductions and Drive PDF receipts.
+  - name: Auth
+    description: Browser and mobile authentication endpoints.
+  - name: permits
+    description: Permit task tracking for scheduled jobs.
+  - name: audit-log
+    description: Admin-only audit trail of mutating API requests.
+
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+
+  /clients:
+    get:
+      operationId: listClients
+      tags: [clients]
+      summary: List all clients
+      description: |
+        Returns active (non-deleted) clients by default. Pass
+        `includeDeleted=1` to also include soft-deleted clients, or
+        `includeDeleted=only` to return *only* the soft-deleted clients
+        (used by the admin "Deleted clients" view).
+      parameters:
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+        - name: includeDeleted
+          in: query
+          description: |
+            Either `1`/`true` to include soft-deleted clients alongside
+            active ones, or `only` to return exclusively soft-deleted
+            clients. Omit (or any other value) to return only active
+            clients.
+          schema:
+            type: string
+            enum: ["1", "true", "only"]
+      responses:
+        "200":
+          description: List of clients
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Client"
+    post:
+      operationId: createClient
+      tags: [clients]
+      summary: Create a client
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateClientBody"
+      responses:
+        "201":
+          description: Created client
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Client"
+
+  /clients/{id}:
+    get:
+      operationId: getClient
+      tags: [clients]
+      summary: Get a client
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Client
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Client"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    put:
+      operationId: updateClient
+      tags: [clients]
+      summary: Update a client
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateClientBody"
+      responses:
+        "200":
+          description: Updated client
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Client"
+    delete:
+      operationId: deleteClient
+      tags: [clients]
+      summary: Soft-delete a client
+      description: |
+        Marks the client as deleted by setting `deletedAt` and clearing
+        the portal token. The row is preserved so historical jobs,
+        invoices, and leads that reference this client still resolve.
+        Use `POST /clients/{id}/restore` to undo.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted (or already deleted — endpoint is idempotent)
+
+  /clients/{id}/restore:
+    post:
+      operationId: restoreClient
+      tags: [clients]
+      summary: Restore a soft-deleted client
+      description: |
+        Clears the `deletedAt` marker on a previously soft-deleted client
+        and issues a fresh portal token (the original was wiped on
+        delete). Returns the restored client. Returns 404 if the client
+        does not exist or is not currently soft-deleted.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Restored client
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Client"
+        "404":
+          description: Not found or not currently soft-deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /jobs:
+    get:
+      operationId: listJobs
+      tags: [jobs]
+      summary: List all jobs
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+        - name: clientId
+          in: query
+          schema:
+            type: integer
+        - name: includeArchived
+          in: query
+          description: |
+            When true, also return jobs that were soft-archived after their
+            invoice was marked Paid (`archivedAt` set). Default (absent or
+            false) keeps the historical behavior of hiding archived jobs
+            from every list. Used by the Completed Jobs page so finished
+            work stays browsable after invoicing wraps up.
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: List of jobs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Job"
+    post:
+      operationId: createJob
+      tags: [jobs]
+      summary: Create a job
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateJobBody"
+      responses:
+        "201":
+          description: Created job
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+
+  /jobs/{id}:
+    get:
+      operationId: getJob
+      tags: [jobs]
+      summary: Get a job
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Job
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    put:
+      operationId: updateJob
+      tags: [jobs]
+      summary: Update a job
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateJobBody"
+      responses:
+        "200":
+          description: Updated job
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+        "400":
+          description: Missing/invalid expectedUpdatedAt.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: |
+            Stale write — the job's `updatedAt` no longer matches the
+            `expectedUpdatedAt` the client supplied.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaleWriteConflict"
+    delete:
+      operationId: deleteJob
+      tags: [jobs]
+      summary: Delete a job
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /jobs/pending-schedule:
+    get:
+      operationId: listPendingScheduleLeads
+      tags: [jobs]
+      summary: List signed leads that are waiting to be scheduled
+      description: |
+        Returns leads in stage="scheduled" that do not yet have a
+        corresponding row in the jobs table. These are quotes that have
+        been signed but haven't been turned into job cards on the
+        calendar yet.
+      responses:
+        "200":
+          description: List of leads pending scheduling
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PendingScheduleLead"
+
+  /jobs/from-lead/{leadId}:
+    post:
+      operationId: createJobFromLead
+      tags: [jobs]
+      summary: Create a job from a signed lead
+      description: |
+        Creates a job row seeded from the lead's client, address, and
+        title. Safe to call repeatedly — if a job already exists for the
+        lead's client, that existing job is returned instead.
+      parameters:
+        - name: leadId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateJobFromLeadBody"
+      responses:
+        "201":
+          description: Created (or existing) job
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+        "404":
+          description: Lead not found or not converted to a client
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /jobs/{jobId}/photos:
+    get:
+      operationId: listJobPhotos
+      tags: [photos]
+      summary: List photos for a job
+      description: |
+        Returns the job's photos along with the job's current `updatedAt`.
+        Clients should remember this `updatedAt` and pass it back as
+        `expectedUpdatedAt` on subsequent photo mutations so the server can
+        detect concurrent edits.
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Job photos with the parent job's current updatedAt token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobPhotosListResponse"
+        "404":
+          description: Job not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      operationId: addJobPhoto
+      tags: [photos]
+      summary: Attach a photo (already in Drive or object storage) to a job
+      description: |
+        Records a photo whose bytes already live in Google Drive
+        (`driveFileId`) or app object storage (`objectPath`).
+        Requires `expectedUpdatedAt` for optimistic-concurrency on the parent
+        job. On success the response includes a fresh `updatedAt` that
+        callers should use for the next mutation.
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddJobPhotoBody"
+      responses:
+        "201":
+          description: Photo attached. Includes the parent job's new updatedAt token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobPhotoMutationResponse"
+        "400":
+          description: Missing/invalid expectedUpdatedAt or missing source identifier.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Job not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: |
+            Stale write — the job's `updatedAt` no longer matches the
+            `expectedUpdatedAt` the client supplied.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaleWriteConflict"
+
+  /jobs/{jobId}/photos/upload:
+    post:
+      operationId: uploadJobPhoto
+      tags: [photos]
+      summary: Upload a photo file and attach it to a job
+      description: |
+        Uploads the photo bytes (multipart `file`) to Google Drive and
+        records the new photo on the job. Requires `expectedUpdatedAt`
+        for optimistic-concurrency on the parent job. On success the
+        response includes a fresh `updatedAt`.
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/UploadJobPhotoForm"
+      responses:
+        "201":
+          description: Photo uploaded. Includes the parent job's new updatedAt token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobPhotoMutationResponse"
+        "400":
+          description: Missing/invalid expectedUpdatedAt or missing file.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Job not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: |
+            Stale write — the job's `updatedAt` no longer matches the
+            `expectedUpdatedAt` the client supplied.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaleWriteConflict"
+        "415":
+          description: Unsupported image type.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /jobs/{jobId}/photos/{id}:
+    delete:
+      operationId: deleteJobPhoto
+      tags: [photos]
+      summary: Delete a photo from a job
+      description: |
+        Deletes the photo and its underlying Drive file. Requires
+        `expectedUpdatedAt` (passed in the query string because DELETE
+        bodies are awkward) for optimistic-concurrency on the parent job.
+        On success the response includes a fresh `updatedAt`.
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: expectedUpdatedAt
+          in: query
+          required: true
+          description: |
+            ISO-8601 timestamp the client last saw on the parent job. The
+            server only deletes if the job's `updatedAt` still matches.
+          schema:
+            type: string
+            format: date-time
+      responses:
+        "200":
+          description: Photo deleted. Includes the parent job's new updatedAt token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteJobPhotoResponse"
+        "400":
+          description: Missing/invalid expectedUpdatedAt.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Job or photo not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: |
+            Stale write — the job's `updatedAt` no longer matches the
+            `expectedUpdatedAt` the client supplied.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaleWriteConflict"
+
+  /jobs/{jobId}/expenses:
+    post:
+      operationId: createJobExpense
+      tags: [expenses]
+      summary: Create a job expense (atomic, optional receipt upload)
+      description: |
+        Records an expense against a job. Accepts `multipart/form-data`
+        so an optional receipt `file` can be uploaded atomically with
+        expense creation — the server only writes the file to Drive
+        after the parent job's `expectedUpdatedAt` pre-flight check
+        passes, and cleans up the upload if the conditional UPDATE
+        loses the race. Legacy JSON callers can still pass a
+        pre-existing `receiptDriveFileId` instead.
+        Requires `expectedUpdatedAt` for optimistic-concurrency. On
+        success the response includes a fresh `updatedAt`.
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/CreateJobExpenseForm"
+      responses:
+        "201":
+          description: Expense created. Includes the parent job's new updatedAt token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobExpenseMutationResponse"
+        "400":
+          description: |
+            Missing/invalid expectedUpdatedAt or required fields, or
+            both `file` and `receiptDriveFileId` were supplied.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Job not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: |
+            Stale write — the job's `updatedAt` no longer matches the
+            `expectedUpdatedAt` the client supplied.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaleWriteConflict"
+        "415":
+          description: Unsupported receipt file type.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /jobs/{jobId}/expenses/{id}:
+    delete:
+      operationId: deleteJobExpense
+      tags: [expenses]
+      summary: Delete a job expense
+      description: |
+        Deletes an expense from a job. Requires `expectedUpdatedAt`
+        (passed in the query string because DELETE bodies are awkward)
+        for optimistic-concurrency on the parent job. On success the
+        response includes a fresh `updatedAt`.
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: expectedUpdatedAt
+          in: query
+          required: true
+          description: |
+            ISO-8601 timestamp the client last saw on the parent job. The
+            server only deletes if the job's `updatedAt` still matches.
+          schema:
+            type: string
+            format: date-time
+      responses:
+        "200":
+          description: Expense deleted. Includes the parent job's new updatedAt token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteJobExpenseResponse"
+        "400":
+          description: Missing/invalid expectedUpdatedAt.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Job or expense not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: |
+            Stale write — the job's `updatedAt` no longer matches the
+            `expectedUpdatedAt` the client supplied.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaleWriteConflict"
+
+  /jobs/{jobId}/documents/upload:
+    post:
+      operationId: uploadJobDocument
+      tags: [documents]
+      summary: Upload a document file and attach it to a job
+      description: |
+        Uploads a document file (multipart `file`) to Google Drive and
+        records it on the job. Requires `expectedUpdatedAt` for
+        optimistic-concurrency on the parent job. On success the
+        response includes a fresh `updatedAt`.
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/UploadJobDocumentForm"
+      responses:
+        "201":
+          description: Document uploaded. Includes the parent job's new updatedAt token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobDocumentMutationResponse"
+        "400":
+          description: Missing/invalid expectedUpdatedAt or missing file.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Job not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: |
+            Stale write — the job's `updatedAt` no longer matches the
+            `expectedUpdatedAt` the client supplied.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaleWriteConflict"
+        "415":
+          description: Unsupported document file type.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /jobs/{jobId}/documents/{id}:
+    delete:
+      operationId: deleteJobDocument
+      tags: [documents]
+      summary: Delete a job document
+      description: |
+        Deletes a document and its underlying Drive file. Requires
+        `expectedUpdatedAt` (passed in the query string because DELETE
+        bodies are awkward) for optimistic-concurrency on the parent
+        job. On success the response includes a fresh `updatedAt`.
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: expectedUpdatedAt
+          in: query
+          required: true
+          description: |
+            ISO-8601 timestamp the client last saw on the parent job. The
+            server only deletes if the job's `updatedAt` still matches.
+          schema:
+            type: string
+            format: date-time
+      responses:
+        "200":
+          description: Document deleted. Includes the parent job's new updatedAt token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteJobDocumentResponse"
+        "400":
+          description: Missing/invalid expectedUpdatedAt.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Job or document not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: |
+            Stale write — the job's `updatedAt` no longer matches the
+            `expectedUpdatedAt` the client supplied.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaleWriteConflict"
+
+  /worker-portal/open-jobs:
+    get:
+      operationId: listWorkerOpenJobs
+      tags: [worker-portal, jobs]
+      summary: List privacy-safe unassigned jobs for the authenticated worker
+      description: |
+        Returns active jobs in the worker's own company that have no current
+        lead assignments. The response is a dedicated redacted projection:
+        no client identity or contact details, street address, financials,
+        photos, documents, title, notes, or other folder content.
+      responses:
+        "200":
+          description: Open jobs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/WorkerOpenJob"
+        "401":
+          description: Missing or invalid worker token
+        "403":
+          description: Worker account is inactive
+
+  /worker-portal/open-jobs/{jobId}:
+    get:
+      operationId: getWorkerOpenJob
+      tags: [worker-portal, jobs]
+      summary: Get one privacy-safe open job
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Redacted open-job detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkerOpenJob"
+        "401":
+          description: Missing or invalid worker token
+        "403":
+          description: Worker account is inactive
+        "404":
+          description: Job is unavailable or belongs to another company
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /worker-portal/open-jobs/{jobId}/requests:
+    post:
+      operationId: createWorkerJobRequest
+      tags: [worker-portal, jobs]
+      summary: Request an open job
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkerJobRequestInput"
+      responses:
+        "201":
+          description: Request submitted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkerJobRequest"
+        "400":
+          description: Invalid pricing choice or bid
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Missing or invalid worker token
+        "403":
+          description: Worker account is inactive
+        "404":
+          description: Job is unavailable or belongs to another company
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: A pending request already exists or the job was assigned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /worker-portal/job-requests:
+    get:
+      operationId: listWorkerJobRequests
+      tags: [worker-portal, jobs]
+      summary: List the authenticated worker's job-request statuses
+      responses:
+        "200":
+          description: Worker job requests, newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/WorkerJobRequest"
+        "401":
+          description: Missing or invalid worker token
+        "403":
+          description: Worker account is inactive
+
+  /job-requests:
+    get:
+      operationId: listJobRequests
+      tags: [job-requests]
+      summary: List company job requests for admin review
+      responses:
+        "200":
+          description: Job requests, pending first and newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AdminJobRequest"
+        "401":
+          description: Missing admin session
+        "403":
+          description: Admin access required
+
+  /job-requests/{requestId}/accept:
+    post:
+      operationId: acceptJobRequest
+      tags: [job-requests]
+      summary: Accept a pending job request and assign its worker
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Request accepted and worker assigned as primary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobRequestDecision"
+        "401":
+          description: Missing admin session
+        "403":
+          description: Admin access required
+        "404":
+          description: Request not found
+        "409":
+          description: Request is no longer pending or job is no longer open
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /job-requests/{requestId}/deny:
+    post:
+      operationId: denyJobRequest
+      tags: [job-requests]
+      summary: Deny a pending job request
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Request denied
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobRequestDecision"
+        "401":
+          description: Missing admin session
+        "403":
+          description: Admin access required
+        "404":
+          description: Request not found
+        "409":
+          description: Request is no longer pending
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /worker-portal/leads:
+    get:
+      operationId: getWorkerPortalLeads
+      tags: [worker-portal, leads]
+      summary: Scheduled leads (jobs) assigned to the authenticated worker
+      description: |
+        Returns the scheduled leads that an admin has assigned to the
+        currently authenticated worker. Pricing fields (`estimatedValue`)
+        are deliberately omitted.
+      responses:
+        "200":
+          description: Assigned scheduled leads
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/WorkerPortalLead"
+        "401":
+          description: Missing or invalid worker token
+
+  /worker-portal/my-jobs:
+    get:
+      operationId: getWorkerPortalMyJobs
+      tags: [worker-portal, jobs]
+      summary: All jobs the authenticated worker is or was assigned to
+      description: |
+        The worker's job history: every lead they hold an assignment on,
+        across all stages (not just scheduled), newest first. Each row
+        carries the linked job id (when the lead's client has a job) so
+        the portal can open the job folder, the worker's payout (primary
+        assignee only — co-assigned crew never see money), and a `paid`
+        flag that turns true once a non-draft 1099 payroll run exists
+        for this worker + job.
+      responses:
+        "200":
+          description: Assigned jobs, newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/WorkerPortalMyJob"
+        "401":
+          description: Missing or invalid worker token
+
+  /worker-portal/jobs/{jobId}/folder:
+    get:
+      operationId: getWorkerPortalJobFolder
+      tags: [worker-portal, jobs]
+      summary: Worker view of a job folder (financials redacted)
+      description: |
+        Same layout data as the admin job folder (documents, photos,
+        client & job details, permit status) but authorized strictly by
+        the worker's own lead assignment and with internal financials
+        stripped: no job total value, no lead estimated value, no
+        estimate link, and financial document categories (signed quote,
+        receipts, sub-invoices) are filtered out. The only money field is
+        `myPayout`, present when the worker is the primary assignee.
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Redacted job folder
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkerPortalJobFolder"
+        "401":
+          description: Missing or invalid worker token
+        "403":
+          description: Job exists but is not assigned to this worker
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Job not found (or belongs to another company)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /worker-portal/jobs/{jobId}/photos/upload:
+    post:
+      operationId: uploadWorkerPortalJobPhoto
+      tags: [worker-portal, photos]
+      summary: Upload a job photo from the mobile worker portal
+      description: |
+        Worker-portal counterpart of `POST /jobs/{jobId}/photos/upload`.
+        Authenticated via the worker `Authorization: Bearer <token>`
+        header. Requires `expectedUpdatedAt` for optimistic-concurrency
+        on the parent job so a worker upload doesn't silently clobber
+        an admin's edit. On success the response includes a fresh
+        `updatedAt`.
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/UploadWorkerPortalJobPhotoForm"
+      responses:
+        "201":
+          description: Photo uploaded. Includes the parent job's new updatedAt token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobPhotoMutationResponse"
+        "400":
+          description: Missing/invalid expectedUpdatedAt or missing file.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Missing or invalid worker token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Job not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: |
+            Stale write — the job's `updatedAt` no longer matches the
+            `expectedUpdatedAt` the client supplied.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaleWriteConflict"
+        "415":
+          description: Unsupported image type.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /estimates:
+    get:
+      operationId: listEstimates
+      tags: [estimates]
+      summary: List all estimates
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+        - name: clientId
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: List of estimates
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Estimate"
+    post:
+      operationId: createEstimate
+      tags: [estimates]
+      summary: Create an estimate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateEstimateBody"
+      responses:
+        "201":
+          description: Created estimate
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Estimate"
+
+  /estimates/{id}:
+    get:
+      operationId: getEstimate
+      tags: [estimates]
+      summary: Get an estimate
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Estimate
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Estimate"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    put:
+      operationId: updateEstimate
+      tags: [estimates]
+      summary: Update an estimate
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateEstimateBody"
+      responses:
+        "200":
+          description: Updated estimate
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Estimate"
+        "400":
+          description: Missing/invalid expectedUpdatedAt.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: |
+            Stale write — the estimate's `updatedAt` no longer matches the
+            `expectedUpdatedAt` the client supplied.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaleWriteConflict"
+    delete:
+      operationId: deleteEstimate
+      tags: [estimates]
+      summary: Delete an estimate
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /estimates/{id}/site-visit:
+    put:
+      operationId: setEstimateSiteVisitDate
+      tags: [estimates]
+      summary: Set or clear a draft's site-visit date
+      description: |
+        Sets (or clears, when null) the site-visit date on a draft estimate
+        and creates/updates a single linked `site_visit` calendar entry in
+        the background. Drafts only.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetSiteVisitDateBody"
+      responses:
+        "200":
+          description: Updated estimate
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Estimate"
+        "400":
+          description: Invalid request (bad id, body, or not a draft).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /estimates/{id}/reached-out:
+    put:
+      operationId: setEstimateReachedOut
+      tags: [estimates]
+      summary: Toggle the "reached out" reminder flag on a draft estimate
+      description: |
+        Sets or clears the purely-visual `_reachedOut` flag stored inside the
+        draft's JSON `notes` blob. Merge-safe — all other notes flags are
+        preserved. Triggers no other workflow (no emails, no stage changes,
+        no notifications). Marking reached-out requires a scheduled site
+        visit (`siteVisitDate` set on the estimate) and returns 409 with
+        code `site_visit_required` otherwise; clearing is always allowed.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetReachedOutBody"
+      responses:
+        "200":
+          description: New flag state
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  reachedOut:
+                    type: boolean
+                required:
+                  - reachedOut
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: No site visit is scheduled for the draft
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /invoices:
+    get:
+      operationId: listInvoices
+      tags: [invoices]
+      summary: List all invoices
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+        - name: clientId
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: List of invoices
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Invoice"
+    post:
+      operationId: createInvoice
+      tags: [invoices]
+      summary: Create an invoice
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateInvoiceBody"
+      responses:
+        "201":
+          description: Created invoice
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invoice"
+
+  /invoices/{id}:
+    get:
+      operationId: getInvoice
+      tags: [invoices]
+      summary: Get an invoice
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Invoice
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invoice"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    put:
+      operationId: updateInvoice
+      tags: [invoices]
+      summary: Update an invoice
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateInvoiceBody"
+      responses:
+        "200":
+          description: Updated invoice
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invoice"
+        "400":
+          description: Missing/invalid expectedUpdatedAt.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: |
+            Stale write — the invoice's `updatedAt` no longer matches the
+            `expectedUpdatedAt` the client supplied.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaleWriteConflict"
+
+  /materials:
+    get:
+      operationId: listMaterials
+      tags: [materials]
+      summary: List all materials
+      responses:
+        "200":
+          description: List of materials
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Material"
+    post:
+      operationId: createMaterial
+      tags: [materials]
+      summary: Create a material
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateMaterialBody"
+      responses:
+        "201":
+          description: Created material
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Material"
+
+  /materials/{id}:
+    put:
+      operationId: updateMaterial
+      tags: [materials]
+      summary: Update a material
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateMaterialBody"
+      responses:
+        "200":
+          description: Updated material
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Material"
+    delete:
+      operationId: deleteMaterial
+      tags: [materials]
+      summary: Delete a material
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /schedule:
+    get:
+      operationId: listScheduleEntries
+      tags: [schedule]
+      summary: List schedule entries
+      parameters:
+        - name: startDate
+          in: query
+          schema:
+            type: string
+        - name: endDate
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: List of schedule entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ScheduleEntry"
+    post:
+      operationId: createScheduleEntry
+      tags: [schedule]
+      summary: Create a schedule entry
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateScheduleEntryBody"
+      responses:
+        "201":
+          description: Created schedule entry
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduleEntry"
+
+  /schedule/{id}:
+    put:
+      operationId: updateScheduleEntry
+      tags: [schedule]
+      summary: Update a schedule entry
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateScheduleEntryBody"
+      responses:
+        "200":
+          description: Updated schedule entry
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduleEntry"
+        "400":
+          description: Missing/invalid expectedUpdatedAt.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: |
+            Stale write — the schedule entry's `updatedAt` no longer
+            matches the `expectedUpdatedAt` the client supplied.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaleWriteConflict"
+    delete:
+      operationId: deleteScheduleEntry
+      tags: [schedule]
+      summary: Delete a schedule entry
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /leads:
+    get:
+      operationId: listLeads
+      tags: [leads]
+      summary: List all leads
+      parameters:
+        - name: stage
+          in: query
+          schema:
+            type: string
+        - name: includeSuperseded
+          in: query
+          description: When true, include leads that have been auto-archived because a newer lead for the same client took over. Default false hides them so the pipeline shows at most one card per client.
+          schema:
+            type: boolean
+            default: false
+      responses:
+        "200":
+          description: List of leads
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Lead"
+    post:
+      operationId: createLead
+      tags: [leads]
+      summary: Create a lead
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateLeadBody"
+      responses:
+        "201":
+          description: Created lead
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Lead"
+
+  /leads/{id}:
+    get:
+      operationId: getLead
+      tags: [leads]
+      summary: Get a lead by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Lead
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Lead"
+    put:
+      operationId: updateLead
+      tags: [leads]
+      summary: Update a lead
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateLeadBody"
+      responses:
+        "200":
+          description: Updated lead
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Lead"
+    delete:
+      operationId: deleteLead
+      tags: [leads]
+      summary: Delete a lead
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /leads/{id}/assign:
+    put:
+      operationId: assignLead
+      tags: [leads]
+      summary: Assign or unassign a worker (employee) to a scheduled lead
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssignLeadBody"
+      responses:
+        "200":
+          description: Updated lead
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Lead"
+        "400":
+          description: Invalid worker
+        "404":
+          description: Lead not found
+
+  /leads/{id}/restore:
+    post:
+      operationId: restoreLead
+      tags: [leads]
+      summary: Restore an auto-archived (superseded) lead
+      description: Clears `supersededByLeadId` and `supersededAt` so the lead reappears in the active pipeline. Idempotent — calling on a lead that isn't superseded is a no-op and still returns the formatted lead.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Restored lead
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Lead"
+        "404":
+          description: Lead not found
+
+  /leads/{id}/convert:
+    post:
+      operationId: convertLead
+      tags: [leads]
+      summary: Convert a lead to a client with optional estimate/invoice
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConvertLeadBody"
+      responses:
+        "200":
+          description: Conversion result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConvertLeadResult"
+
+  /permits/pending:
+    get:
+      operationId: listPendingPermits
+      tags: [permits]
+      summary: List scheduled jobs that still need a permit
+      description: |
+        Returns every scheduled job whose source lead's quote has
+        `permitNeeded = true` and that has not yet been marked
+        permit-complete. Used by the dashboard "Permits" card.
+      responses:
+        "200":
+          description: List of pending-permit job rows
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PendingPermit"
+
+  /jobs/{jobId}/permit/complete:
+    post:
+      operationId: completeJobPermit
+      tags: [permits]
+      summary: Mark a job's permit task complete
+      description: |
+        Sets the job's `permitCompletedAt` to now. Refuses (400) unless
+        the job already has at least one permit-category document on
+        file. Idempotent: re-completing a job returns the existing
+        timestamp.
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CompleteJobPermitBody"
+      responses:
+        "200":
+          description: Permit marked complete (or already complete).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CompleteJobPermitResponse"
+        "400":
+          description: No permit document on file yet, missing/invalid expectedUpdatedAt, or invalid jobId.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Job not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: |
+            Stale write — the job's `updatedAt` no longer matches the
+            `expectedUpdatedAt` the client supplied (e.g. another admin
+            already completed the permit or otherwise touched the job).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaleWriteConflict"
+
+  /rtp-leads:
+    get:
+      operationId: listRtpLeads
+      tags: [permits]
+      summary: List leads in the RTP (Ready To Proceed) pipeline
+      description: |
+        Returns one row per lead at stage="rtp", joined to its job. Each
+        row carries the RTP checklist fields plus the derived "effective"
+        values (auto value unless an override is set), a readiness flag,
+        and the job's `updatedAt` as the optimistic-concurrency token for
+        the checklist PATCH.
+      responses:
+        "200":
+          description: List of RTP lead rows
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RtpLead"
+
+  /awaiting-permit-leads:
+    get:
+      operationId: listAwaitingPermitLeads
+      tags: [permits]
+      summary: List leads waiting on a submitted-but-unapproved permit
+      description: |
+        Returns one row per lead (stage "rtp" or "scheduled") whose quote
+        needs a permit, whose permit application has been submitted, and
+        whose permit is not yet effectively approved (no permitCompletedAt
+        and no positive override). These leads are excluded from the RTP
+        list — they're "out of our hands" waiting on the city — and appear
+        under the Awaiting Permit tab on the Scheduled Leads page instead.
+        Same row shape as the RTP list.
+      responses:
+        "200":
+          description: List of awaiting-permit lead rows
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RtpLead"
+
+  /jobs/{jobId}/rtp-checklist:
+    patch:
+      operationId: updateRtpChecklist
+      tags: [permits]
+      summary: Update a job's RTP checklist fields
+      description: |
+        Updates the manual RTP checklist fields on a job (deposit link,
+        "permit app submitted?" checkbox, and the two override flags). A
+        null override clears it so the box falls back to the auto value.
+        Optimistic-concurrency guarded on the job's `updatedAt`.
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateRtpChecklistBody"
+      responses:
+        "200":
+          description: Checklist updated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdateRtpChecklistResponse"
+        "400":
+          description: Invalid jobId or body.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Job not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: |
+            Stale write — the job's `updatedAt` no longer matches the
+            `expectedUpdatedAt` the client supplied.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaleWriteConflict"
+
+  /jobs/{jobId}/resend-deposit-email:
+    post:
+      operationId: resendDepositEmail
+      tags: [permits]
+      summary: Manually re-send the deposit request email (admin only)
+      description: |
+        Re-sends the combined thank-you + 25% deposit request email using
+        the job's current deposit link. Admin-only, explicit action — it
+        bypasses the automatic once-only `depositEmailSentAt` guard
+        (which itself is unchanged). If the client has no email anywhere,
+        no email is sent and `sent` is false; the existing "no email on
+        file" admin notification is surfaced instead.
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Re-send processed (check `sent` for the outcome).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResendDepositEmailResponse"
+        "400":
+          description: Invalid jobId, no deposit link saved, or no linked client.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Admin access required.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Job not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /rtp-leads/{leadId}/schedule:
+    post:
+      operationId: scheduleRtpLead
+      tags: [permits]
+      summary: Schedule an RTP lead (set start date, advance to scheduled)
+      description: |
+        Final step of the RTP pipeline: sets the job's start date and
+        advances the lead from "rtp" to "scheduled". Refuses (400) unless
+        the required checklist boxes are satisfied (deposit paid, and when
+        the quote needs a permit, permit app submitted + approved).
+      parameters:
+        - name: leadId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScheduleRtpLeadBody"
+      responses:
+        "200":
+          description: Lead scheduled.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduleRtpLeadResponse"
+        "400":
+          description: Invalid leadId/body, or required checklist items incomplete.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: RTP lead or its job not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /dashboard:
+    get:
+      operationId: getDashboardMetrics
+      tags: [dashboard]
+      summary: Get dashboard metrics
+      responses:
+        "200":
+          description: Dashboard metrics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardMetrics"
+
+  /customer-request-drafts:
+    get:
+      operationId: listCustomerRequestDrafts
+      tags: [dashboard]
+      summary: List customer-request draft quotes
+      description: >-
+        Returns draft estimates that originated from the public customer
+        request form (notes JSON has `_customerRequest: true`), newest first.
+      responses:
+        "200":
+          description: List of customer-request drafts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CustomerRequestDraft"
+
+  /audit-log/email-subscriptions:
+    get:
+      operationId: listAuditLogEmailSubscriptions
+      tags: [audit-log]
+      summary: List recurring audit-log PDF email subscriptions for the company (admin only)
+      responses:
+        "200":
+          description: List of subscriptions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuditLogEmailSubscriptionList"
+        "403":
+          description: Admin access required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      operationId: createAuditLogEmailSubscription
+      tags: [audit-log]
+      summary: Subscribe an email to a recurring audit-log PDF (admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuditLogEmailSubscriptionCreate"
+      responses:
+        "201":
+          description: Subscription created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuditLogEmailSubscriptionResponse"
+        "400":
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Admin access required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /audit-log/email-subscriptions/{id}:
+    patch:
+      operationId: updateAuditLogEmailSubscription
+      tags: [audit-log]
+      summary: Update (enable/disable or change frequency) a subscription (admin only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuditLogEmailSubscriptionUpdate"
+      responses:
+        "200":
+          description: Subscription updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuditLogEmailSubscriptionResponse"
+        "400":
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Admin access required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Subscription not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      operationId: deleteAuditLogEmailSubscription
+      tags: [audit-log]
+      summary: Cancel an audit-log PDF email subscription (admin only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Subscription deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                required: [ok]
+        "403":
+          description: Admin access required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Subscription not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /audit-log/email-subscriptions/{id}/deliveries:
+    get:
+      operationId: listAuditLogEmailDeliveries
+      tags: [audit-log]
+      summary: Recent send attempts for a single audit-log email subscription (admin only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Last ~10 delivery attempts, newest first
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuditLogEmailDeliveryList"
+        "403":
+          description: Admin access required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Subscription not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /audit-log/{id}/undo:
+    post:
+      operationId: undoAuditLogEntry
+      tags: [audit-log]
+      summary: Reverse the action recorded in an audit-log entry (admin only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Undo succeeded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                required: [ok]
+        "403":
+          description: Admin access required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Audit entry not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Action cannot be undone
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /audit-log/actors:
+    get:
+      operationId: listAuditLogActors
+      tags: [audit-log]
+      summary: Distinct actors who appear in the company's audit log
+      responses:
+        "200":
+          description: List of distinct actors
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuditLogActorList"
+        "403":
+          description: Admin access required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /audit-log.csv:
+    get:
+      operationId: exportAuditLogCsv
+      tags: [audit-log]
+      summary: Export audit log entries as CSV (admin only)
+      description: |
+        Streams the matching rows as `text/csv` using cursor-based
+        pagination so even very large result sets won't blow up server
+        memory. Honors the same filters as `GET /audit-log`.
+      parameters:
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: actorId
+          in: query
+          schema:
+            type: string
+        - name: entity
+          in: query
+          schema:
+            type: array
+            items:
+              type: string
+        - name: action
+          in: query
+          schema:
+            type: string
+            enum: [create, update, delete]
+        - name: q
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: CSV file containing the matching audit log rows.
+          content:
+            text/csv:
+              schema:
+                type: string
+        "403":
+          description: Admin access required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /audit-log.pdf:
+    get:
+      operationId: exportAuditLogPdf
+      tags: [audit-log]
+      summary: Export audit log entries as a printable PDF (admin only)
+      description: |
+        Renders the matching rows into a paginated PDF using the same
+        filters as `GET /audit-log`. Capped at a few thousand rows; if
+        the filter is too broad the endpoint returns 413 with a clear
+        message asking the admin to narrow the filter.
+      parameters:
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: actorId
+          in: query
+          schema:
+            type: string
+        - name: entity
+          in: query
+          schema:
+            type: array
+            items:
+              type: string
+        - name: action
+          in: query
+          schema:
+            type: string
+            enum: [create, update, delete]
+        - name: q
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: PDF file containing the matching audit log rows.
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        "403":
+          description: Admin access required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: Too many rows for a PDF export; narrow the filters.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /audit-log:
+    get:
+      operationId: listAuditLog
+      tags: [audit-log]
+      summary: List audit log entries (admin only)
+      parameters:
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: actorId
+          in: query
+          schema:
+            type: string
+        - name: entity
+          in: query
+          schema:
+            type: array
+            items:
+              type: string
+        - name: action
+          in: query
+          schema:
+            type: string
+            enum: [create, update, delete]
+        - name: q
+          in: query
+          schema:
+            type: string
+        - name: cursor
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Audit log page
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuditLogPage"
+        "403":
+          description: Admin access required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /auth/user:
+    get:
+      tags: [Auth]
+      operationId: getCurrentAuthUser
+      summary: Get the currently authenticated user
+      parameters:
+        - $ref: '#/components/parameters/AuthorizationSessionHeader'
+        - $ref: '#/components/parameters/SessionCookie'
+      responses:
+        '200':
+          description: Auth status resolved successfully.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthUserEnvelope'
+  /auth/login:
+    post:
+      tags: [Auth]
+      operationId: adminLogin
+      summary: Per-user admin login with email + password
+      description: >-
+        Replaced the legacy shared admin PIN. Verifies the admin's personal
+        email + password (scrypt-hashed at rest), stamps the browser session
+        as an admin of the account's company, and is rate-limited with a
+        temporary lockout (429) after repeated failures.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        '200':
+          description: Logged in; session stamped for the admin's company.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  companyName: { type: string }
+        '401': { description: Invalid email or password. }
+        '429': { description: Locked out after repeated failures. }
+  /auth/register-admin:
+    post:
+      tags: [Auth]
+      operationId: registerAdmin
+      summary: One-time admin account registration with a setup code
+      description: >-
+        Migration door for existing admins: the company's retired shared PIN
+        was re-hashed into a one-time setup code. The code is consumed
+        atomically with account creation, so it can be redeemed exactly once;
+        later admins must be provisioned by an existing admin.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [companyId, setupCode, email, password]
+              properties:
+                companyId: { type: integer }
+                setupCode: { type: string }
+                email: { type: string, format: email }
+                password: { type: string, minLength: 8 }
+                name: { type: string }
+      responses:
+        '200':
+          description: Account created; session stamped as admin.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  companyName: { type: string }
+        '400': { description: "Invalid body, or the company has no outstanding setup code." }
+        '401': { description: Wrong setup code. }
+        '409': { description: "Email already registered, or the setup code was already consumed." }
+        '429': { description: Locked out after repeated failures. }
+  /auth/companies:
+    get:
+      tags: [Auth]
+      operationId: listAuthCompanies
+      summary: List companies (id + name) for the login/registration pickers
+      responses:
+        '200':
+          description: Companies available for sign-in.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id: { type: integer }
+                    name: { type: string }
+    post:
+      tags: [Auth]
+      operationId: createCompanyWithAdmin
+      summary: Create a company together with its first admin account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, adminEmail, adminPassword]
+              properties:
+                name: { type: string }
+                adminEmail: { type: string, format: email }
+                adminPassword: { type: string, minLength: 8 }
+                adminName: { type: string }
+      responses:
+        '200':
+          description: Company and first admin created; session stamped.
+        '409': { description: "Company name or admin email already in use." }
+  /worker-portal/login:
+    post:
+      tags: [worker-portal, Auth]
+      operationId: workerLogin
+      summary: Worker login with email + personal password
+      description: >-
+        Rate-limited with temporary lockout. Workers who have not yet set a
+        password receive 409 with `setupRequired: true` and must redeem their
+        one-time setup code via /worker-portal/setup-password.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string }
+                password: { type: string }
+      responses:
+        '200':
+          description: Logged in; returns the worker bearer token and role.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token: { type: string }
+                  name: { type: string }
+                  workerId: { type: integer }
+                  companyId: { type: integer }
+                  role: { type: string }
+        '401': { description: Invalid email or password. }
+        '403': { description: Worker account is inactive. }
+        '409':
+          description: No password set yet — first-login setup required.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error: { type: string }
+                  setupRequired: { type: boolean }
+        '429': { description: Locked out after repeated failures. }
+  /worker-portal/setup-password:
+    post:
+      tags: [worker-portal, Auth]
+      operationId: workerSetupPassword
+      summary: Redeem a one-time setup code to set the worker's password
+      description: >-
+        Verifies the high-entropy setup code issued by the admin (scrypt
+        hash at rest) and atomically consumes it while storing the new
+        password hash, so a code can never be redeemed twice. Logs the
+        worker in on success.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, setupCode, newPassword]
+              properties:
+                email: { type: string }
+                setupCode: { type: string }
+                newPassword: { type: string, minLength: 8 }
+      responses:
+        '200':
+          description: Password set and code consumed; returns the worker login payload.
+        '401': { description: "Invalid email or setup code, or no code outstanding." }
+        '409': { description: "Password already set, or the code was already consumed." }
+        '429': { description: Locked out after repeated failures. }
+  /workers/{id}/reset-setup-code:
+    post:
+      tags: [workers]
+      operationId: resetWorkerSetupCode
+      summary: Issue a fresh one-time setup code for a worker (admin only)
+      description: >-
+        Full credential reset: clears the worker's password and returns a new
+        one-time setup code. The code is shown to the admin exactly once and
+        stored only as an scrypt hash.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: New setup code issued.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  setupCode: { type: string }
+        '404': { description: Worker not found in the caller's company. }
+  /companies/current:
+    get:
+      tags: [Companies]
+      operationId: getCurrentCompanyEmailIdentity
+      summary: Get the current company's outgoing email identity (admin only)
+      responses:
+        '200':
+          description: Current company email identity.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentCompanyEmailIdentity'
+        '401':
+          description: Admin PIN required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    patch:
+      tags: [Companies]
+      operationId: updateCurrentCompanyEmailIdentity
+      summary: Update the current company's outgoing email identity (admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateCurrentCompanyEmailIdentityRequest'
+      responses:
+        '200':
+          description: Updated company email identity.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentCompanyEmailIdentity'
+        '400':
+          description: Invalid email or display name.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Admin PIN required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /login:
+    get:
+      tags: [Auth]
+      operationId: beginBrowserLogin
+      summary: Start the browser OIDC login flow
+      parameters:
+        - name: returnTo
+          in: query
+          required: false
+          description: Relative path to redirect to after login (must start with `/`). Defaults to `/`.
+          schema:
+            type: string
+      responses:
+        '302':
+          description: Redirect to the OIDC authorization endpoint.
+  /callback:
+    get:
+      tags: [Auth]
+      operationId: handleBrowserLoginCallback
+      summary: Complete the browser OIDC login flow
+      parameters:
+        - name: code
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: state
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: iss
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uri
+      responses:
+        '302':
+          description: Redirect to the `returnTo` path on success (defaults to `/`) or `/api/login` on failure.
+  /logout:
+    get:
+      tags: [Auth]
+      operationId: logoutBrowserSession
+      summary: Clear the session and begin OIDC logout
+      parameters:
+        - $ref: '#/components/parameters/AuthorizationSessionHeader'
+        - $ref: '#/components/parameters/SessionCookie'
+      responses:
+        '302':
+          description: Redirect to the OIDC provider logout URL.
+  /mobile-auth/token-exchange:
+    post:
+      tags: [Auth]
+      operationId: exchangeMobileAuthorizationCode
+      summary: Exchange a mobile OIDC code for a session token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MobileTokenExchangeRequest'
+      responses:
+        '200':
+          description: Session created successfully.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MobileTokenExchangeSuccess'
+        '400':
+          description: Missing or invalid required fields.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: Token did not contain usable claims.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Token exchange failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /mobile-auth/logout:
+    post:
+      tags: [Auth]
+      operationId: logoutMobileSession
+      summary: Delete a mobile session token
+      parameters:
+        - $ref: '#/components/parameters/AuthorizationSessionHeader'
+      responses:
+        '200':
+          description: Logout processed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogoutSuccess'
+
+  /payroll/workers:
+    get:
+      operationId: getPayrollWorkers
+      tags: [payroll]
+      summary: List workers with payroll fields and (for 1099) unpaid jobs
+      description: |
+        Returns every worker in the caller's company along with the new
+        payroll fields (`classification`, `hourlyRate`,
+        `federalWithholdingPercent`). For workers classified as 1099,
+        the response also includes `unpaidJobs` — the jobs derived from
+        leads currently assigned to them (matched by client) that have
+        not yet been paid out via a 1099 payroll run.
+      responses:
+        '200':
+          description: Workers list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PayrollWorker'
+
+  /payroll/runs:
+    get:
+      operationId: listPayrollRuns
+      tags: [payroll]
+      summary: Paginated payroll runs for the company (newest payDate first)
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+        - name: from
+          in: query
+          required: false
+          description: Inclusive lower bound on payDate (YYYY-MM-DD).
+          schema:
+            type: string
+            pattern: '^\d{4}-\d{2}-\d{2}$'
+        - name: to
+          in: query
+          required: false
+          description: Inclusive upper bound on payDate (YYYY-MM-DD).
+          schema:
+            type: string
+            pattern: '^\d{4}-\d{2}-\d{2}$'
+        - name: workerId
+          in: query
+          required: false
+          description: Restrict results to runs for this worker only.
+          schema:
+            type: integer
+            minimum: 1
+        - name: classification
+          in: query
+          required: false
+          description: Restrict results to a single payroll classification.
+          schema:
+            type: string
+            enum: [w2, '1099']
+        - name: asOf
+          in: query
+          required: false
+          description: |
+            ISO-8601 snapshot bound. Filters out runs created after this
+            timestamp so paging through results is stable while new runs
+            are being created concurrently. The first page response
+            includes the server-assigned `asOf`; clients should echo it
+            back on subsequent pages.
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: Paginated payroll runs
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayrollRunsPage'
+        '400':
+          description: Invalid query parameter.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+    post:
+      operationId: createPayrollRun
+      tags: [payroll]
+      summary: Create a payroll run (W2 hourly or 1099 per-job)
+      description: |
+        Unified create endpoint. The body's `classification` field
+        determines which payload shape is required. Internally
+        dispatches to the W2 (hours × rate, full IL deductions) or 1099
+        (per-job, no deductions) path.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePayrollRunBody'
+      responses:
+        '201':
+          description: Run persisted (Drive upload best-effort)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreatePayrollRunResult'
+        '400':
+          description: Validation error — e.g. job not assigned to worker, classification mismatch, or missing rate.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: Missing company context (unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: Worker or job not found within the caller's company.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: 1099 worker already paid for this job.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '502':
+          description: |
+            Drive upload of the receipt PDF failed. No DB record was
+            written — the client should retry.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /payroll/summary:
+    get:
+      operationId: getPayrollSummary
+      tags: [payroll]
+      summary: YTD and current-month payroll totals (bucketed by payDate)
+      responses:
+        '200':
+          description: Summary buckets
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayrollSummary'
+
+components:
+  parameters:
+    AuthorizationSessionHeader:
+      name: Authorization
+      in: header
+      required: false
+      description: Opaque session token — `Bearer <sid>`.
+      schema:
+        type: string
+    SessionCookie:
+      name: sid
+      in: cookie
+      required: false
+      description: Browser session cookie.
+      schema:
+        type: string
+  schemas:
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+        - status
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+        code:
+          description: Optional machine-readable error code
+          type: string
+      required:
+        - error
+
+    CurrentCompanyEmailIdentity:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        email:
+          type: string
+          nullable: true
+        emailDisplayName:
+          type: string
+          nullable: true
+        generalLiabilityDocPath:
+          type: string
+          nullable: true
+        generalLiabilityDocName:
+          type: string
+          nullable: true
+        workersCompDocPath:
+          type: string
+          nullable: true
+        workersCompDocName:
+          type: string
+          nullable: true
+        logoUrl:
+          type: string
+          nullable: true
+        googleReviewLink:
+          type: string
+          nullable: true
+        autoJobReminderEnabled:
+          type: boolean
+        autoJobReminderLeadDays:
+          type: integer
+        paymentReminderEmailEnabled:
+          type: boolean
+        awaitingQuoteDays:
+          type: integer
+          description: >-
+            Days after which a new lead with no published quote appears as
+            "waiting on a quote" on the Where We Stand dashboard. Default 2.
+        overdueInvoiceDays:
+          type: integer
+          description: >-
+            Days after which a sent/partial invoice with no payment activity
+            appears as overdue on the dashboard and triggers the unpaid-invoice
+            alert sweep. Default 14.
+      required:
+        - id
+        - name
+        - email
+        - emailDisplayName
+        - generalLiabilityDocPath
+        - generalLiabilityDocName
+        - workersCompDocPath
+        - workersCompDocName
+        - logoUrl
+        - googleReviewLink
+        - autoJobReminderEnabled
+        - autoJobReminderLeadDays
+        - paymentReminderEmailEnabled
+        - awaitingQuoteDays
+        - overdueInvoiceDays
+
+    UpdateCurrentCompanyEmailIdentityRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          nullable: true
+          description: Outgoing reply-to email address for this tenant. Pass null to clear.
+        emailDisplayName:
+          type: string
+          nullable: true
+          maxLength: 120
+          description: Display name shown on outgoing email. Pass null to clear.
+        generalLiabilityDocPath:
+          type: string
+          nullable: true
+          description: Object-storage path for the uploaded general liability insurance document. Pass null to clear.
+        generalLiabilityDocName:
+          type: string
+          nullable: true
+          maxLength: 255
+          description: Original filename for the general liability insurance document. Pass null to clear.
+        workersCompDocPath:
+          type: string
+          nullable: true
+          description: Object-storage path for the uploaded workers' comp insurance document. Pass null to clear.
+        workersCompDocName:
+          type: string
+          nullable: true
+          maxLength: 255
+          description: Original filename for the workers' comp insurance document. Pass null to clear.
+        googleReviewLink:
+          type: string
+          nullable: true
+          maxLength: 500
+          description: Public Google review link sent in the one-time review request email. Pass null to clear.
+        autoJobReminderEnabled:
+          type: boolean
+          description: Whether the automatic client job-reminder email sweep is on.
+        autoJobReminderLeadDays:
+          type: integer
+          minimum: 1
+          maximum: 30
+          description: How many days before the job start date the reminder goes out.
+        paymentReminderEmailEnabled:
+          type: boolean
+          description: Whether the automatic overdue-invoice payment reminder email is on.
+        awaitingQuoteDays:
+          type: integer
+          minimum: 1
+          maximum: 60
+          description: >-
+            Days after which a new lead with no published quote appears as
+            "waiting on a quote" on the dashboard. Must be 1–60.
+        overdueInvoiceDays:
+          type: integer
+          minimum: 1
+          maximum: 180
+          description: >-
+            Days after which an unpaid sent/partial invoice is flagged as
+            overdue. Also drives the daily unpaid-invoice alert sweep for this
+            company. Must be 1–180.
+
+    AuditLogEntry:
+      type: object
+      properties:
+        id:
+          type: integer
+        actorType:
+          type: string
+        actorId:
+          type: string
+          nullable: true
+        actorLabel:
+          type: string
+          nullable: true
+        actorRole:
+          type: string
+          nullable: true
+        method:
+          type: string
+        path:
+          type: string
+        entity:
+          type: string
+          nullable: true
+        entityId:
+          type: string
+          nullable: true
+        summary:
+          type: string
+        changes:
+          nullable: true
+        statusCode:
+          type: integer
+        ipAddress:
+          type: string
+          nullable: true
+        userAgent:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - actorType
+        - method
+        - path
+        - summary
+        - statusCode
+        - createdAt
+
+    AuditLogActor:
+      type: object
+      properties:
+        actorId:
+          type: string
+        actorLabel:
+          type: string
+          nullable: true
+        actorRole:
+          type: string
+          nullable: true
+        actorType:
+          type: string
+      required:
+        - actorId
+        - actorType
+
+    AuditLogActorList:
+      type: object
+      properties:
+        actors:
+          type: array
+          items:
+            $ref: "#/components/schemas/AuditLogActor"
+      required:
+        - actors
+
+    AuditLogEmailSubscription:
+      type: object
+      properties:
+        id:
+          type: integer
+        email:
+          type: string
+        frequency:
+          type: string
+          enum: [weekly, monthly]
+        enabled:
+          type: boolean
+        dayOfWeek:
+          type: integer
+          minimum: 0
+          maximum: 6
+          nullable: true
+          description: "Day of week (0=Sun..6=Sat) for weekly subscriptions; null = any day."
+        dayOfMonth:
+          type: integer
+          minimum: 1
+          maximum: 31
+          nullable: true
+          description: "Day of month (1–31) for monthly subscriptions; clamped to last day of shorter months."
+        entities:
+          type: array
+          nullable: true
+          items:
+            type: string
+          description: "Restrict the digest to these entity sections; null/empty = all."
+        actions:
+          type: array
+          nullable: true
+          items:
+            type: string
+            enum: [create, update, delete]
+          description: "Restrict the digest to these actions; null/empty = all."
+        subjectPrefix:
+          type: string
+          nullable: true
+        bodyNote:
+          type: string
+          nullable: true
+        lastSentAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - email
+        - frequency
+        - enabled
+        - dayOfWeek
+        - dayOfMonth
+        - entities
+        - actions
+        - subjectPrefix
+        - bodyNote
+        - lastSentAt
+        - createdAt
+
+    AuditLogEmailSubscriptionList:
+      type: object
+      properties:
+        subscriptions:
+          type: array
+          items:
+            $ref: "#/components/schemas/AuditLogEmailSubscription"
+      required:
+        - subscriptions
+
+    AuditLogEmailSubscriptionResponse:
+      type: object
+      properties:
+        subscription:
+          $ref: "#/components/schemas/AuditLogEmailSubscription"
+      required:
+        - subscription
+
+    AuditLogEmailSubscriptionCreate:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+        frequency:
+          type: string
+          enum: [weekly, monthly]
+        dayOfWeek:
+          type: integer
+          minimum: 0
+          maximum: 6
+          nullable: true
+        dayOfMonth:
+          type: integer
+          minimum: 1
+          maximum: 31
+          nullable: true
+        entities:
+          type: array
+          nullable: true
+          items:
+            type: string
+        actions:
+          type: array
+          nullable: true
+          items:
+            type: string
+            enum: [create, update, delete]
+        subjectPrefix:
+          type: string
+          nullable: true
+        bodyNote:
+          type: string
+          nullable: true
+      required:
+        - email
+        - frequency
+
+    AuditLogEmailSubscriptionUpdate:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        frequency:
+          type: string
+          enum: [weekly, monthly]
+        dayOfWeek:
+          type: integer
+          minimum: 0
+          maximum: 6
+          nullable: true
+        dayOfMonth:
+          type: integer
+          minimum: 1
+          maximum: 31
+          nullable: true
+        entities:
+          type: array
+          nullable: true
+          items:
+            type: string
+        actions:
+          type: array
+          nullable: true
+          items:
+            type: string
+            enum: [create, update, delete]
+        subjectPrefix:
+          type: string
+          nullable: true
+        bodyNote:
+          type: string
+          nullable: true
+
+    AuditLogEmailDelivery:
+      type: object
+      properties:
+        id:
+          type: integer
+        subscriptionId:
+          type: integer
+        attemptedAt:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [success, failed]
+        error:
+          type: string
+          nullable: true
+        rowCount:
+          type: integer
+          nullable: true
+        windowStart:
+          type: string
+          format: date-time
+          nullable: true
+        windowEnd:
+          type: string
+          format: date-time
+          nullable: true
+        resendMessageId:
+          type: string
+          nullable: true
+      required:
+        - id
+        - subscriptionId
+        - attemptedAt
+        - status
+        - error
+        - rowCount
+        - windowStart
+        - windowEnd
+        - resendMessageId
+
+    AuditLogEmailDeliveryList:
+      type: object
+      properties:
+        deliveries:
+          type: array
+          items:
+            $ref: "#/components/schemas/AuditLogEmailDelivery"
+      required:
+        - deliveries
+
+    AuditLogPage:
+      type: object
+      properties:
+        rows:
+          type: array
+          items:
+            $ref: "#/components/schemas/AuditLogEntry"
+        nextCursor:
+          type: string
+          nullable: true
+      required:
+        - rows
+        - nextCursor
+
+    PendingPermit:
+      type: object
+      description: |
+        An engagement whose quote requires a permit and hasn't been marked
+        permit-complete. Rows for freshly created (unsigned) quotes have no
+        job yet — `jobId` is null and the upload/complete actions are
+        unavailable until signing creates the job.
+      properties:
+        leadId:
+          type: integer
+        jobId:
+          type: integer
+          nullable: true
+        jobTitle:
+          type: string
+          nullable: true
+        clientName:
+          type: string
+        address:
+          type: string
+          nullable: true
+          description: Concatenated street/city/state for display.
+        startDate:
+          type: string
+          nullable: true
+          description: Job's scheduled start date (YYYY-MM-DD), if set.
+        rccNumber:
+          type: string
+          nullable: true
+        hasPermitDoc:
+          type: boolean
+          description: True iff the job already has at least one permit-category document on file.
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - leadId
+        - clientName
+        - hasPermitDoc
+        - updatedAt
+
+    CompleteJobPermitBody:
+      type: object
+      description: |
+        Body for `POST /jobs/{jobId}/permit/complete`. Carries the
+        optimistic-concurrency token so two admins clicking the green
+        check at the same time can't silently overwrite each other.
+      properties:
+        expectedUpdatedAt:
+          type: string
+          format: date-time
+          description: |
+            ISO-8601 timestamp the client last saw on the job's
+            `updatedAt`. Required for optimistic-concurrency.
+      required:
+        - expectedUpdatedAt
+
+    CompleteJobPermitResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        permitCompletedAt:
+          type: string
+          format: date-time
+      required:
+        - success
+        - permitCompletedAt
+
+    RtpLead:
+      type: object
+      description: |
+        A lead at stage="rtp" joined to its job, with the RTP checklist
+        fields and derived effective values. One row per lead.
+      properties:
+        leadId:
+          type: integer
+        jobId:
+          type: integer
+        jobTitle:
+          type: string
+          nullable: true
+        stage:
+          type: string
+          enum: [rtp, scheduled]
+          description: |
+            The lead's pipeline stage. A "scheduled" row appears in the RTP list
+            only because it still has a required permit outstanding; "rtp" rows
+            are the normal ready-to-proceed prep queue.
+        rtpEnteredAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: |
+            When the lead entered the "rtp" stage — the anchor for the RTP
+            urgency timer (green ≤2 days, orange on day 3, red + URGENT
+            after). Falls back to the lead's creation time for legacy rows.
+        clientName:
+          type: string
+        rccNumber:
+          type: string
+          nullable: true
+        address:
+          type: string
+          nullable: true
+          description: Concatenated street/city/state for display.
+        permitNeeded:
+          type: boolean
+          description: True when the lead's quote has permitNeeded:true in its notes JSON.
+        depositLink:
+          type: string
+          nullable: true
+        permitAppSubmitted:
+          type: boolean
+        permitApprovedOverride:
+          type: boolean
+          nullable: true
+        depositPaidOverride:
+          type: boolean
+          nullable: true
+        permitAutoApproved:
+          type: boolean
+          description: Auto value for "Permit Approved?" (permitCompletedAt is set).
+        depositAutoPaid:
+          type: boolean
+          description: Auto value for "25% deposit paid?" (a deposit is recorded).
+        permitApproved:
+          type: boolean
+          description: Effective "Permit Approved?" (override if set, else auto).
+        depositPaid:
+          type: boolean
+          description: Effective "25% deposit paid?" (override if set, else auto).
+        hasPermitDoc:
+          type: boolean
+        permitDocDriveFileId:
+          type: string
+          nullable: true
+        depositsTotal:
+          type: number
+          description: Sum of deposits recorded against the job in the Payment Tracker.
+        quoteTotal:
+          type: number
+          nullable: true
+          description: The job's total value (quote total) used to derive the deposit threshold, or null when unknown.
+        depositThreshold:
+          type: number
+          nullable: true
+          description: Dollar amount of deposits required to auto-satisfy "25% deposit paid?" (25% of the quote total), or null when no total is known.
+        readyToSchedule:
+          type: boolean
+          description: True when all required checklist boxes are satisfied.
+        depositEmailSentAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the combined thank-you + 25% deposit request email was sent for this job, or null if it hasn't gone out.
+        updatedAt:
+          type: string
+          format: date-time
+          description: Job's updatedAt — the optimistic-concurrency token for the checklist PATCH.
+      required:
+        - leadId
+        - jobId
+        - stage
+        - clientName
+        - permitNeeded
+        - permitAppSubmitted
+        - permitAutoApproved
+        - depositAutoPaid
+        - permitApproved
+        - depositPaid
+        - hasPermitDoc
+        - depositsTotal
+        - readyToSchedule
+        - updatedAt
+
+    UpdateRtpChecklistBody:
+      type: object
+      description: |
+        Body for `PATCH /jobs/{jobId}/rtp-checklist`. All checklist fields
+        are optional; omit a field to leave it unchanged. Send null for an
+        override to clear it (box falls back to the auto value). Carries
+        the optimistic-concurrency token.
+      properties:
+        depositLink:
+          type: string
+          nullable: true
+        permitAppSubmitted:
+          type: boolean
+        permitApprovedOverride:
+          type: boolean
+          nullable: true
+        depositPaidOverride:
+          type: boolean
+          nullable: true
+        expectedUpdatedAt:
+          type: string
+          format: date-time
+          description: ISO timestamp the client last saw on the job's updatedAt.
+      required:
+        - expectedUpdatedAt
+
+    UpdateRtpChecklistResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - success
+        - updatedAt
+
+    ResendDepositEmailResponse:
+      type: object
+      description: |
+        Result of `POST /jobs/{jobId}/resend-deposit-email`. `sent` is
+        false when no recipient email could be resolved (an admin
+        notification is created instead).
+      properties:
+        success:
+          type: boolean
+        sent:
+          type: boolean
+      required:
+        - success
+        - sent
+
+    ScheduleRtpLeadBody:
+      type: object
+      description: |
+        Body for `POST /rtp-leads/{leadId}/schedule`. Sets the job's start
+        date and advances the lead to "scheduled".
+      properties:
+        startDate:
+          type: string
+          description: Job start date, YYYY-MM-DD.
+      required:
+        - startDate
+
+    ScheduleRtpLeadResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        jobId:
+          type: integer
+      required:
+        - success
+        - jobId
+
+    Client:
+      type: object
+      properties:
+        id:
+          type: integer
+        firstName:
+          type: string
+        lastName:
+          type: string
+        company:
+          type: string
+          nullable: true
+        email:
+          type: string
+          nullable: true
+        phone:
+          type: string
+          nullable: true
+        address:
+          type: string
+          nullable: true
+        city:
+          type: string
+          nullable: true
+        state:
+          type: string
+          nullable: true
+        zip:
+          type: string
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+        status:
+          type: string
+        portalToken:
+          type: string
+          nullable: true
+        totalJobValue:
+          type: number
+          nullable: true
+        jobCount:
+          type: integer
+          nullable: true
+        jobs:
+          type: array
+          description: |
+            Compact summary of each job belonging to this client, used by
+            the Clients page to show RCC# badges that deep-link into each
+            job folder. Ordered by job id (oldest → newest).
+          items:
+            $ref: "#/components/schemas/ClientJobSummary"
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+        deletedAt:
+          type: string
+          nullable: true
+          description: |
+            ISO timestamp the client was soft-deleted at, or `null` for
+            active clients.
+      required:
+        - id
+        - firstName
+        - lastName
+        - status
+        - createdAt
+        - updatedAt
+
+    ClientJobSummary:
+      type: object
+      description: |
+        Compact view of a single job under a client. `rccNumber` is the
+        tracking identifier of the originating lead (when one can be
+        matched by title), so the Clients page can show RCC# badges that
+        link straight to the job folder.
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        status:
+          type: string
+        rccNumber:
+          type: string
+          nullable: true
+      required:
+        - id
+        - title
+        - status
+
+    CreateClientBody:
+      type: object
+      properties:
+        firstName:
+          type: string
+        lastName:
+          type: string
+        company:
+          type: string
+          nullable: true
+        email:
+          type: string
+          nullable: true
+        phone:
+          type: string
+          nullable: true
+        address:
+          type: string
+          nullable: true
+        city:
+          type: string
+          nullable: true
+        state:
+          type: string
+          nullable: true
+        zip:
+          type: string
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+        status:
+          type: string
+          default: active
+      required:
+        - firstName
+        - lastName
+
+    Job:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        clientId:
+          type: integer
+        clientName:
+          type: string
+          nullable: true
+        jobType:
+          type: string
+        status:
+          type: string
+        description:
+          type: string
+          nullable: true
+        address:
+          type: string
+          nullable: true
+        city:
+          type: string
+          nullable: true
+        state:
+          type: string
+          nullable: true
+        startDate:
+          type: string
+          nullable: true
+        endDate:
+          type: string
+          nullable: true
+        squareFootage:
+          type: number
+          nullable: true
+        concreteDepth:
+          type: number
+          nullable: true
+        concreteMix:
+          type: string
+          nullable: true
+        estimatedYards:
+          type: number
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+        totalValue:
+          type: number
+          nullable: true
+        phase:
+          type: string
+          nullable: true
+        crew:
+          type: string
+          nullable: true
+        leadId:
+          type: integer
+          nullable: true
+          description: |
+            ID of the linked scheduled lead (if any), surfaced so the
+            Scheduled Leads card can route assignment back to the lead.
+        leadAddress:
+          type: string
+          nullable: true
+        leadPhone:
+          type: string
+          nullable: true
+        leadEmail:
+          type: string
+          nullable: true
+        leadNotes:
+          type: string
+          nullable: true
+        leadRccNumber:
+          type: string
+          nullable: true
+        leadSource:
+          type: string
+          nullable: true
+        leadProjectType:
+          type: string
+          nullable: true
+        leadEstimatedValue:
+          type: string
+          nullable: true
+        leadProjectedStartDate:
+          type: string
+          nullable: true
+        leadCompany:
+          type: string
+          nullable: true
+        estimateId:
+          type: integer
+          nullable: true
+        permitNeeded:
+          type: boolean
+          description: |
+            True when the linked scheduled lead's most recent estimate
+            has `permitNeeded: true` in its notes JSON. Used by the
+            Scheduled Leads card to surface a "Permit needed" badge
+            and View-Permit affordance.
+        permitDocDriveFileId:
+          type: string
+          nullable: true
+          description: |
+            Drive file id of the most recently uploaded `permit`
+            category document for this job (if any). Frontend uses
+            this to render a "View Permit" link directly on the card.
+        permitCompletedAt:
+          type: string
+          nullable: true
+          description: |
+            ISO timestamp set when an admin marks the job's permit
+            task complete. Surfaced on the Scheduled Leads card so
+            permit status is visible alongside the job.
+        depositLink:
+          type: string
+          nullable: true
+          description: |
+            Free-text payment link the office sends the customer to
+            collect the deposit. Part of the RTP checklist.
+        permitAppSubmitted:
+          type: boolean
+          description: |
+            RTP checklist: manual checkbox marking the permit
+            application as submitted to the municipality.
+        permitApprovedOverride:
+          type: boolean
+          nullable: true
+          description: |
+            RTP checklist manual override for "Permit Approved?".
+            null = follow the auto value (permitCompletedAt set);
+            true/false = admin forced the box on/off.
+        depositPaidOverride:
+          type: boolean
+          nullable: true
+          description: |
+            RTP checklist manual override for "25% deposit paid?".
+            null = follow the auto value (a deposit is recorded in
+            the Payment Tracker); true/false = admin forced it.
+        leadAssignedWorkerId:
+          type: integer
+          nullable: true
+          description: |
+            Denormalized pointer to the primary (foreman) worker for the
+            linked scheduled lead. Prefer `leadAssignedWorkers` for the
+            full crew; this is kept for the legacy single-worker path.
+        leadAssignedWorkers:
+          type: array
+          description: |
+            Every worker assigned to the linked scheduled lead, with
+            `isPrimary` marking the foreman. Empty when no lead is
+            linked or no one is assigned. Used by the Scheduled Leads
+            card to render all crew badges and to seed the assign
+            dialog with the current set so re-saving never drops
+            co-assigned workers.
+          items:
+            $ref: "#/components/schemas/LeadAssignment"
+        archivedAt:
+          type: string
+          nullable: true
+          description: |
+            ISO timestamp set when the job was soft-archived because its
+            invoice was marked Paid. null for active jobs. Only surfaced
+            to callers that pass `includeArchived=true`; the Completed
+            Jobs page uses it to render an "Invoice paid" badge.
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+      required:
+        - id
+        - title
+        - clientId
+        - jobType
+        - status
+        - createdAt
+        - updatedAt
+
+    PendingScheduleLead:
+      type: object
+      description: |
+        A lead at stage="scheduled" that has no job yet — i.e. a signed
+        quote awaiting calendar scheduling. Returned by
+        GET /jobs/pending-schedule.
+      properties:
+        leadId:
+          type: integer
+        clientId:
+          type: integer
+          nullable: true
+        clientName:
+          type: string
+        rccNumber:
+          type: string
+          nullable: true
+        address:
+          type: string
+          nullable: true
+        phone:
+          type: string
+          nullable: true
+        email:
+          type: string
+          nullable: true
+        company:
+          type: string
+          nullable: true
+        projectType:
+          type: string
+          nullable: true
+        projectedStartDate:
+          type: string
+          nullable: true
+        estimatedValue:
+          type: string
+          nullable: true
+        estimateId:
+          type: integer
+          nullable: true
+        permitNeeded:
+          type: boolean
+          description: |
+            True when the lead's most recent estimate has
+            `permitNeeded: true` in its notes JSON. Surfaced on the
+            Awaiting-Schedule card so the admin sees that a permit
+            will be required before scheduling.
+        assignedWorkerId:
+          type: integer
+          nullable: true
+          description: |
+            Denormalized pointer to the primary (foreman). Prefer
+            `assignedWorkers` for the full crew.
+        assignedWorkers:
+          type: array
+          description: |
+            Every worker assigned to this scheduled lead, with
+            `isPrimary` marking the foreman. Empty when no one is
+            assigned. The Scheduled Leads card uses this to render
+            every crew badge and to keep the assign dialog in sync.
+          items:
+            $ref: "#/components/schemas/LeadAssignment"
+        signedAt:
+          type: string
+          nullable: true
+        updatedAt:
+          type: string
+      required:
+        - leadId
+        - clientName
+        - updatedAt
+
+    CreateJobBody:
+      type: object
+      properties:
+        title:
+          type: string
+        clientId:
+          type: integer
+        jobType:
+          type: string
+          default: concrete
+        status:
+          type: string
+          default: pending
+        description:
+          type: string
+          nullable: true
+        address:
+          type: string
+          nullable: true
+        city:
+          type: string
+          nullable: true
+        state:
+          type: string
+          nullable: true
+        startDate:
+          type: string
+          nullable: true
+        endDate:
+          type: string
+          nullable: true
+        squareFootage:
+          type: number
+          nullable: true
+        concreteDepth:
+          type: number
+          nullable: true
+        concreteMix:
+          type: string
+          nullable: true
+        estimatedYards:
+          type: number
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+        totalValue:
+          type: number
+          nullable: true
+        phase:
+          type: string
+          nullable: true
+        crew:
+          type: string
+          nullable: true
+      required:
+        - title
+        - clientId
+
+    UpdateJobBody:
+      description: |
+        Body for `PUT /jobs/{id}`. Same as `CreateJobBody` plus
+        `expectedUpdatedAt` for optimistic-concurrency: the server returns
+        409 `StaleWriteConflict` if the job was modified since the client
+        last read it.
+      allOf:
+        - $ref: "#/components/schemas/CreateJobBody"
+        - type: object
+          properties:
+            expectedUpdatedAt:
+              type: string
+              format: date-time
+              description: |
+                ISO-8601 timestamp the client last saw on the job's
+                `updatedAt`. Required for optimistic-concurrency.
+          required:
+            - expectedUpdatedAt
+
+    JobPhoto:
+      type: object
+      description: A photo attached to a job. Either `objectPath` (object storage) or `driveFileId` (Google Drive) is set, depending on where the bytes live.
+      properties:
+        id:
+          type: integer
+        jobId:
+          type: integer
+        companyId:
+          type: integer
+        workerId:
+          type: integer
+          nullable: true
+        workerName:
+          type: string
+          nullable: true
+          description: Joined from the worker record (only present on list responses).
+        objectPath:
+          type: string
+          nullable: true
+        driveFileId:
+          type: string
+          nullable: true
+        caption:
+          type: string
+          nullable: true
+        visibleToClient:
+          type: boolean
+        createdAt:
+          type: string
+      required:
+        - id
+        - jobId
+        - visibleToClient
+        - createdAt
+
+    JobPhotosListResponse:
+      type: object
+      description: Photos for a job plus the parent job's current `updatedAt` token. Clients should pass this token back as `expectedUpdatedAt` on the next photo mutation.
+      properties:
+        photos:
+          type: array
+          items:
+            $ref: "#/components/schemas/JobPhoto"
+        updatedAt:
+          type: string
+          format: date-time
+          description: The parent job's current `updatedAt` (ISO-8601).
+      required:
+        - photos
+        - updatedAt
+
+    JobPhotoMutationResponse:
+      description: |
+        A single job photo plus the parent job's new `updatedAt` token after
+        a successful upload/add. Clients should remember this `updatedAt`
+        and pass it back as `expectedUpdatedAt` on the next mutation.
+      allOf:
+        - $ref: "#/components/schemas/JobPhoto"
+        - type: object
+          properties:
+            updatedAt:
+              type: string
+              format: date-time
+              description: The parent job's new `updatedAt` after this mutation (ISO-8601).
+          required:
+            - updatedAt
+
+    DeleteJobPhotoResponse:
+      type: object
+      description: Result of deleting a job photo. Includes the parent job's new `updatedAt` token.
+      properties:
+        success:
+          type: boolean
+        updatedAt:
+          type: string
+          format: date-time
+          description: The parent job's new `updatedAt` after the delete (ISO-8601).
+      required:
+        - success
+        - updatedAt
+
+    AddJobPhotoBody:
+      type: object
+      description: Body for `POST /jobs/{jobId}/photos`. Either `objectPath` or `driveFileId` must be provided.
+      properties:
+        expectedUpdatedAt:
+          type: string
+          format: date-time
+          description: |
+            ISO-8601 timestamp the client last saw on the parent job.
+            Required for optimistic-concurrency. The server returns a 409
+            `StaleWriteConflict` if the job has been modified since.
+        objectPath:
+          type: string
+          nullable: true
+        driveFileId:
+          type: string
+          nullable: true
+        caption:
+          type: string
+          nullable: true
+        visibleToClient:
+          type: boolean
+          default: true
+        workerId:
+          type: integer
+          nullable: true
+      required:
+        - expectedUpdatedAt
+
+    UploadJobPhotoForm:
+      type: object
+      description: Multipart form for `POST /jobs/{jobId}/photos/upload`.
+      properties:
+        file:
+          type: string
+          format: binary
+          description: The image bytes. Allowed mime types - jpeg, png, gif, webp, heic.
+        expectedUpdatedAt:
+          type: string
+          format: date-time
+          description: |
+            ISO-8601 timestamp the client last saw on the parent job.
+            Required for optimistic-concurrency. The server returns a 409
+            `StaleWriteConflict` if the job has been modified since.
+        caption:
+          type: string
+          nullable: true
+        visibleToClient:
+          type: string
+          description: |
+            "true"/"false" string (multipart fields are strings). Defaults
+            to true when omitted; only the literal string "false" disables
+            client visibility.
+        workerId:
+          type: string
+          description: Worker id as a string (multipart fields are strings).
+      required:
+        - file
+        - expectedUpdatedAt
+
+    UploadWorkerPortalJobPhotoForm:
+      type: object
+      description: Multipart form for `POST /worker-portal/jobs/{jobId}/photos/upload`.
+      properties:
+        file:
+          type: string
+          format: binary
+          description: The image bytes. Allowed mime types - jpeg, png, gif, webp, heic.
+        expectedUpdatedAt:
+          type: string
+          format: date-time
+          description: |
+            ISO-8601 timestamp the worker client last saw on the parent
+            job. Required for optimistic-concurrency. The server returns a
+            409 `StaleWriteConflict` if the job has been modified since.
+        caption:
+          type: string
+          nullable: true
+      required:
+        - file
+        - expectedUpdatedAt
+
+    JobExpense:
+      type: object
+      description: |
+        An expense recorded against a job. The receipt may live in
+        Google Drive (`receiptDriveFileId`) or app object storage
+        (`receiptObjectPath`); either, both, or neither can be set.
+      properties:
+        id:
+          type: integer
+        jobId:
+          type: integer
+        companyId:
+          type: integer
+        workerId:
+          type: integer
+          nullable: true
+        category:
+          type: string
+        description:
+          type: string
+        amount:
+          type: string
+          description: Decimal stored as a string to avoid floating-point loss.
+        receiptObjectPath:
+          type: string
+          nullable: true
+        receiptDriveFileId:
+          type: string
+          nullable: true
+        date:
+          type: string
+        notes:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+      required:
+        - id
+        - jobId
+        - companyId
+        - category
+        - description
+        - amount
+        - date
+        - createdAt
+
+    JobExpenseMutationResponse:
+      description: |
+        A single job expense plus the parent job's new `updatedAt` token
+        after a successful create. Clients should remember this
+        `updatedAt` and pass it back as `expectedUpdatedAt` on the next
+        mutation.
+      allOf:
+        - $ref: "#/components/schemas/JobExpense"
+        - type: object
+          properties:
+            updatedAt:
+              type: string
+              format: date-time
+              description: The parent job's new `updatedAt` after this mutation (ISO-8601).
+          required:
+            - updatedAt
+
+    CreateJobExpenseForm:
+      type: object
+      description: |
+        Multipart form for `POST /jobs/{jobId}/expenses`. Lets the
+        client upload an optional receipt `file` atomically with the
+        expense — the server only writes the file to Drive after the
+        `expectedUpdatedAt` pre-flight succeeds, and cleans the upload
+        up if the later conditional UPDATE loses the race. All non-file
+        fields are sent as form-fields.
+      properties:
+        expectedUpdatedAt:
+          type: string
+          format: date-time
+          description: |
+            ISO-8601 timestamp the client last saw on the parent job.
+            Required for optimistic-concurrency. The server returns a 409
+            `StaleWriteConflict` if the job has been modified since.
+        category:
+          type: string
+          description: One of `materials`, `labor`, `overhead`, `profit`, `tax`.
+        description:
+          type: string
+        amount:
+          type: number
+        date:
+          type: string
+          description: ISO-8601 date (YYYY-MM-DD).
+        notes:
+          type: string
+          nullable: true
+        workerId:
+          type: integer
+          nullable: true
+        file:
+          type: string
+          format: binary
+          description: Optional receipt bytes. Allowed mime types - jpeg, png, gif, webp, pdf.
+      required:
+        - expectedUpdatedAt
+        - category
+        - description
+        - amount
+        - date
+
+    DeleteJobExpenseResponse:
+      type: object
+      description: Result of deleting a job expense. Includes the parent job's new `updatedAt` token.
+      properties:
+        success:
+          type: boolean
+        updatedAt:
+          type: string
+          format: date-time
+          description: The parent job's new `updatedAt` after the delete (ISO-8601).
+      required:
+        - success
+        - updatedAt
+
+    JobDocument:
+      type: object
+      description: |
+        A document attached to a job. Either `objectPath` (object
+        storage) or `driveFileId` (Google Drive) is set, depending on
+        where the bytes live.
+      properties:
+        id:
+          type: integer
+        jobId:
+          type: integer
+        companyId:
+          type: integer
+        objectPath:
+          type: string
+          nullable: true
+        driveFileId:
+          type: string
+          nullable: true
+        fileName:
+          type: string
+        fileType:
+          type: string
+          nullable: true
+        category:
+          type: string
+          description: One of `permit`, `signed-quote`, `survey`, `drawing`, `receipt`, `contract`, `general`.
+        notes:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+      required:
+        - id
+        - jobId
+        - companyId
+        - fileName
+        - category
+        - createdAt
+
+    UploadJobDocumentForm:
+      type: object
+      description: Multipart form for `POST /jobs/{jobId}/documents/upload`.
+      properties:
+        file:
+          type: string
+          format: binary
+          description: |
+            Document bytes. Allowed mime types include common image
+            formats (jpeg, png, gif, webp, heic), pdf, Word/Excel docs,
+            plain text, and csv.
+        expectedUpdatedAt:
+          type: string
+          format: date-time
+          description: |
+            ISO-8601 timestamp the client last saw on the parent job.
+            Required for optimistic-concurrency. The server returns a 409
+            `StaleWriteConflict` if the job has been modified since.
+        fileName:
+          type: string
+          description: Optional override for the saved file name. Defaults to the upload's original name.
+        category:
+          type: string
+          description: |
+            Document category. Falls back to `general` if omitted or not
+            one of the recognised categories.
+        notes:
+          type: string
+          description: Optional free-form notes (capped server-side at 500 chars).
+      required:
+        - file
+        - expectedUpdatedAt
+
+    JobDocumentMutationResponse:
+      description: |
+        A single job document plus the parent job's new `updatedAt`
+        token after a successful upload. Clients should remember this
+        `updatedAt` and pass it back as `expectedUpdatedAt` on the next
+        mutation.
+      allOf:
+        - $ref: "#/components/schemas/JobDocument"
+        - type: object
+          properties:
+            updatedAt:
+              type: string
+              format: date-time
+              description: The parent job's new `updatedAt` after this mutation (ISO-8601).
+          required:
+            - updatedAt
+
+    DeleteJobDocumentResponse:
+      type: object
+      description: Result of deleting a job document. Includes the parent job's new `updatedAt` token.
+      properties:
+        success:
+          type: boolean
+        updatedAt:
+          type: string
+          format: date-time
+          description: The parent job's new `updatedAt` after the delete (ISO-8601).
+      required:
+        - success
+        - updatedAt
+
+    StaleWriteConflict:
+      type: object
+      description: |
+        Returned with HTTP 409 when an optimistic-concurrency check on the
+        parent job fails. The `current.updatedAt` field is the latest
+        `updatedAt` the server has on file; clients should reload, then
+        retry the mutation with that value as the new `expectedUpdatedAt`.
+      properties:
+        error:
+          type: string
+        code:
+          type: string
+          enum: [stale_write]
+        current:
+          type: object
+          properties:
+            updatedAt:
+              type: string
+              format: date-time
+          required:
+            - updatedAt
+      required:
+        - error
+        - code
+        - current
+
+    LineItem:
+      type: object
+      properties:
+        description:
+          type: string
+        quantity:
+          type: number
+        unit:
+          type: string
+          nullable: true
+        unitPrice:
+          type: number
+        total:
+          type: number
+      required:
+        - description
+        - quantity
+        - unitPrice
+        - total
+
+    CustomerTermsSnapshot:
+      type: object
+      required: [version, companyName, payment, legal, waterproofing, damages]
+      properties:
+        spanish:
+          $ref: "#/components/schemas/CustomerTermsSnapshot"
+        version:
+          type: string
+        companyName:
+          type: string
+        payment:
+          type: array
+          items:
+            type: string
+        legal:
+          type: array
+          items:
+            type: string
+        waterproofing:
+          type: string
+        damages:
+          type: string
+    Estimate:
+      type: object
+      properties:
+        customerTerms:
+          allOf:
+            - $ref: "#/components/schemas/CustomerTermsSnapshot"
+          nullable: true
+          readOnly: true
+        id:
+          type: integer
+        estimateNumber:
+          type: string
+        clientId:
+          type: integer
+        clientName:
+          type: string
+          nullable: true
+        jobId:
+          type: integer
+          nullable: true
+        jobTitle:
+          type: string
+          nullable: true
+        title:
+          type: string
+        status:
+          type: string
+        subtotal:
+          type: number
+        taxRate:
+          type: number
+        taxAmount:
+          type: number
+        total:
+          type: number
+        notes:
+          type: string
+          nullable: true
+        lineItems:
+          type: array
+          items:
+            $ref: "#/components/schemas/LineItem"
+        validUntil:
+          type: string
+          nullable: true
+        siteVisitDate:
+          type: string
+          nullable: true
+          description: |
+            Optional site-visit (walk-through) date as `yyyy-MM-dd`. Setting
+            it auto-books a linked `site_visit` entry on the calendar. Drafts
+            only.
+        siteVisitTime:
+          type: string
+          nullable: true
+          description: |
+            Optional site-visit start time as `HH:mm`. Mirrored onto the
+            linked `site_visit` calendar entry's `startTime`.
+        siteVisitCrew:
+          type: string
+          nullable: true
+          description: |
+            Optional crew assigned to the site visit. Mirrored onto the
+            linked `site_visit` calendar entry's `crew`.
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+      required:
+        - id
+        - estimateNumber
+        - clientId
+        - title
+        - status
+        - subtotal
+        - taxRate
+        - taxAmount
+        - total
+        - lineItems
+        - createdAt
+        - updatedAt
+
+    CreateEstimateBody:
+      type: object
+      properties:
+        clientId:
+          type: integer
+        jobId:
+          type: integer
+          nullable: true
+        title:
+          type: string
+        status:
+          type: string
+          default: draft
+        taxRate:
+          type: number
+          default: 0
+        notes:
+          type: string
+          nullable: true
+        lineItems:
+          type: array
+          items:
+            $ref: "#/components/schemas/LineItem"
+          default: []
+        validUntil:
+          type: string
+          nullable: true
+        siteVisitDate:
+          type: string
+          nullable: true
+          description: |
+            Optional site-visit (walk-through) date as `yyyy-MM-dd`.
+        siteVisitTime:
+          type: string
+          nullable: true
+          description: |
+            Optional site-visit start time as `HH:mm`.
+        siteVisitCrew:
+          type: string
+          nullable: true
+          description: |
+            Optional crew assigned to the site visit.
+      required:
+        - clientId
+        - title
+
+    SetReachedOutBody:
+      description: |
+        Body for `PUT /estimates/{id}/reached-out`. Sets or clears the
+        purely-visual "reached out" reminder flag stored in the draft's
+        notes JSON. Merge-safe with all other notes flags.
+      type: object
+      properties:
+        reachedOut:
+          type: boolean
+      required:
+        - reachedOut
+
+    SetSiteVisitDateBody:
+      description: |
+        Body for `PUT /estimates/{id}/site-visit`. Sets (or clears, when
+        null) the draft's site-visit date. The server creates/updates a
+        single linked `site_visit` calendar entry in the background.
+      type: object
+      properties:
+        siteVisitDate:
+          type: string
+          nullable: true
+          description: |
+            Site-visit date as `yyyy-MM-dd`, or null to clear it (which
+            also removes the linked calendar entry).
+        siteVisitTime:
+          type: string
+          nullable: true
+          description: |
+            Optional start time as `HH:mm`, or null. Mirrored onto the
+            linked `site_visit` calendar entry's `startTime`. Ignored when
+            `siteVisitDate` is null (the entry is removed).
+        siteVisitCrew:
+          type: string
+          nullable: true
+          description: |
+            Optional crew assigned to the visit, or null. Mirrored onto the
+            linked `site_visit` calendar entry's `crew`. Ignored when
+            `siteVisitDate` is null (the entry is removed).
+      required:
+        - siteVisitDate
+
+    UpdateEstimateBody:
+      description: |
+        Body for `PUT /estimates/{id}`. Same as `CreateEstimateBody` plus
+        `expectedUpdatedAt` for optimistic-concurrency: the server returns
+        409 `StaleWriteConflict` if the estimate was modified since the
+        client last read it.
+      allOf:
+        - $ref: "#/components/schemas/CreateEstimateBody"
+        - type: object
+          properties:
+            expectedUpdatedAt:
+              type: string
+              format: date-time
+              description: |
+                ISO-8601 timestamp the client last saw on the estimate's
+                `updatedAt`. Required for optimistic-concurrency.
+          required:
+            - expectedUpdatedAt
+
+    Invoice:
+      type: object
+      properties:
+        id:
+          type: integer
+        invoiceNumber:
+          type: string
+        clientId:
+          type: integer
+        clientName:
+          type: string
+          nullable: true
+        jobId:
+          type: integer
+          nullable: true
+        jobTitle:
+          type: string
+          nullable: true
+        estimateId:
+          type: integer
+          nullable: true
+        title:
+          type: string
+        status:
+          type: string
+        subtotal:
+          type: number
+        taxRate:
+          type: number
+        taxAmount:
+          type: number
+        total:
+          type: number
+        amountPaid:
+          type: number
+        balance:
+          type: number
+        notes:
+          type: string
+          nullable: true
+        lineItems:
+          type: array
+          items:
+            $ref: "#/components/schemas/LineItem"
+        dueDate:
+          type: string
+          nullable: true
+        paidDate:
+          type: string
+          nullable: true
+        contractorPaidOut:
+          type: boolean
+          default: false
+        paymentScheduleType:
+          type: string
+          enum: [standard, deposit_schedule]
+          default: standard
+        paymentMilestones:
+          type: array
+          items:
+            type: object
+            properties:
+              label:
+                type: string
+              percent:
+                type: number
+              amount:
+                type: number
+              paid:
+                type: boolean
+              paidAt:
+                type: string
+                nullable: true
+        attachments:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+              url:
+                type: string
+                nullable: true
+              objectPath:
+                type: string
+                nullable: true
+              requiresSignature:
+                type: boolean
+              signedAt:
+                type: string
+                nullable: true
+              signerName:
+                type: string
+                nullable: true
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+      required:
+        - id
+        - invoiceNumber
+        - clientId
+        - title
+        - status
+        - subtotal
+        - taxRate
+        - taxAmount
+        - total
+        - amountPaid
+        - balance
+        - lineItems
+        - createdAt
+        - updatedAt
+
+    CreateInvoiceBody:
+      type: object
+      properties:
+        clientId:
+          type: integer
+        jobId:
+          type: integer
+          nullable: true
+        estimateId:
+          type: integer
+          nullable: true
+        title:
+          type: string
+        status:
+          type: string
+          default: draft
+        taxRate:
+          type: number
+          default: 0
+        amountPaid:
+          type: number
+          default: 0
+        notes:
+          type: string
+          nullable: true
+        lineItems:
+          type: array
+          items:
+            $ref: "#/components/schemas/LineItem"
+          default: []
+        dueDate:
+          type: string
+          nullable: true
+        paidDate:
+          type: string
+          nullable: true
+        paymentScheduleType:
+          type: string
+          enum: [standard, deposit_schedule]
+          default: standard
+        paymentMilestones:
+          type: array
+          items:
+            type: object
+          nullable: true
+        attachments:
+          type: array
+          items:
+            type: object
+          nullable: true
+      required:
+        - clientId
+        - title
+
+    UpdateInvoiceBody:
+      description: |
+        Body for `PUT /invoices/{id}`. Same as `CreateInvoiceBody` plus
+        `expectedUpdatedAt` for optimistic-concurrency: the server returns
+        409 `StaleWriteConflict` if the invoice was modified since the
+        client last read it.
+      allOf:
+        - $ref: "#/components/schemas/CreateInvoiceBody"
+        - type: object
+          properties:
+            expectedUpdatedAt:
+              type: string
+              format: date-time
+              description: |
+                ISO-8601 timestamp the client last saw on the invoice's
+                `updatedAt`. Required for optimistic-concurrency.
+          required:
+            - expectedUpdatedAt
+
+    Material:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        category:
+          type: string
+        unit:
+          type: string
+        unitCost:
+          type: number
+        quantity:
+          type: number
+        supplier:
+          type: string
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+      required:
+        - id
+        - name
+        - category
+        - unit
+        - unitCost
+        - quantity
+        - createdAt
+        - updatedAt
+
+    CreateMaterialBody:
+      type: object
+      properties:
+        name:
+          type: string
+        category:
+          type: string
+          default: concrete
+        unit:
+          type: string
+          default: yard
+        unitCost:
+          type: number
+        quantity:
+          type: number
+          default: 0
+        supplier:
+          type: string
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+      required:
+        - name
+        - unitCost
+
+    ScheduleEntry:
+      type: object
+      properties:
+        id:
+          type: integer
+        jobId:
+          type: integer
+          nullable: true
+        clientId:
+          type: integer
+          nullable: true
+        estimateId:
+          type: integer
+          nullable: true
+          description: Draft estimate that booked this entry (site_visit type).
+        jobTitle:
+          type: string
+          nullable: true
+        clientName:
+          type: string
+          nullable: true
+        title:
+          type: string
+        date:
+          type: string
+        startTime:
+          type: string
+          nullable: true
+        endTime:
+          type: string
+          nullable: true
+        crew:
+          type: string
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+        type:
+          type: string
+        fromJob:
+          type: boolean
+          description: True for virtual entries derived from a job's start date.
+        jobStatus:
+          type: string
+          nullable: true
+        jobType:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+      required:
+        - id
+        - title
+        - date
+        - type
+        - createdAt
+        - updatedAt
+
+    CreateJobFromLeadBody:
+      type: object
+      properties:
+        startDate:
+          type: string
+          nullable: true
+          description: |
+            ISO date (yyyy-MM-dd) to schedule the job on. When provided the
+            new job's startDate is set so it appears on the calendar. Falls
+            back to the lead's projectedStartDate when omitted.
+    CreateScheduleEntryBody:
+      type: object
+      properties:
+        jobId:
+          type: integer
+          nullable: true
+        clientId:
+          type: integer
+          nullable: true
+        title:
+          type: string
+        date:
+          type: string
+        startTime:
+          type: string
+          nullable: true
+        endTime:
+          type: string
+          nullable: true
+        crew:
+          type: string
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+        type:
+          type: string
+          default: job
+      required:
+        - title
+        - date
+
+    UpdateScheduleEntryBody:
+      description: |
+        Body for `PUT /schedule/{id}`. Same as `CreateScheduleEntryBody`
+        plus `expectedUpdatedAt` for optimistic-concurrency: the server
+        returns 409 `StaleWriteConflict` if the schedule entry was
+        modified since the client last read it.
+      allOf:
+        - $ref: "#/components/schemas/CreateScheduleEntryBody"
+        - type: object
+          properties:
+            expectedUpdatedAt:
+              type: string
+              format: date-time
+              description: |
+                ISO-8601 timestamp the client last saw on the schedule
+                entry's `updatedAt`. Required for optimistic-concurrency.
+          required:
+            - expectedUpdatedAt
+
+    DashboardMetrics:
+      type: object
+      properties:
+        totalClients:
+          type: integer
+        activeJobs:
+          type: integer
+        pendingEstimates:
+          type: integer
+        outstandingInvoices:
+          type: number
+        revenueThisMonth:
+          type: number
+        revenueLastMonth:
+          type: number
+        jobsByStatus:
+          type: array
+          items:
+            type: object
+            properties:
+              status:
+                type: string
+              count:
+                type: integer
+            required:
+              - status
+              - count
+        recentJobs:
+          type: array
+          items:
+            $ref: "#/components/schemas/Job"
+        upcomingSchedule:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScheduleEntry"
+        missingTaxFormsCount:
+          type: integer
+          description: >-
+            Count of active workers whose classification is set but who have
+            no tax form on file (or whose tax form kind doesn't match their
+            current classification). Always 0 for non-admin callers.
+        draftCount:
+          type: integer
+          description: Count of draft quotes awaiting completion.
+        standing:
+          type: object
+          description: >-
+            "Where we stand" attention counts (things the office is behind
+            on) plus pipeline-speed averages over the trailing 90 days.
+          properties:
+            leadsAwaitingQuote:
+              type: integer
+              description: New leads older than awaitingQuoteDays with no published quote linked.
+            awaitingQuoteDays:
+              type: integer
+              description: Company-configured threshold used for the leadsAwaitingQuote count.
+            leadsAwaitingQuoteOldestDays:
+              type: integer
+              nullable: true
+              description: Age in days of the oldest lead still waiting on a quote.
+            rtpUnscheduled:
+              type: integer
+              description: Signed (RTP) projects whose job has no start date yet.
+            completedUninvoiced:
+              type: integer
+              description: Completed jobs whose invoice was never sent.
+            overdueInvoices:
+              type: integer
+              description: Sent/partial invoices with no activity for the alert threshold.
+            overdueInvoiceDays:
+              type: integer
+              description: Company-configured threshold used for the overdueInvoices count.
+            avgLeadToQuoteDays:
+              type: number
+              nullable: true
+              description: Avg days from lead creation to its first published quote.
+            avgLeadToSignedDays:
+              type: number
+              nullable: true
+              description: Avg days from lead creation to the quote being signed (RTP).
+            avgSignedToStartDays:
+              type: number
+              nullable: true
+              description: Avg days from signing to the job's scheduled start date.
+            avgInvoiceToPaidDays:
+              type: number
+              nullable: true
+              description: Avg days from invoice creation to being paid.
+            prevAvgLeadToQuoteDays:
+              type: number
+              nullable: true
+              description: Same metric for the prior 90-day window (days 90–180 ago). Null when no data.
+            prevAvgLeadToSignedDays:
+              type: number
+              nullable: true
+              description: Same metric for the prior 90-day window (days 90–180 ago). Null when no data.
+            prevAvgSignedToStartDays:
+              type: number
+              nullable: true
+              description: Same metric for the prior 90-day window (days 90–180 ago). Null when no data.
+            prevAvgInvoiceToPaidDays:
+              type: number
+              nullable: true
+              description: Same metric for the prior 90-day window (days 90–180 ago). Null when no data.
+          required:
+            - leadsAwaitingQuote
+            - leadsAwaitingQuoteOldestDays
+            - awaitingQuoteDays
+            - rtpUnscheduled
+            - completedUninvoiced
+            - overdueInvoices
+            - overdueInvoiceDays
+            - avgLeadToQuoteDays
+            - avgLeadToSignedDays
+            - avgSignedToStartDays
+            - avgInvoiceToPaidDays
+            - prevAvgLeadToQuoteDays
+            - prevAvgLeadToSignedDays
+            - prevAvgSignedToStartDays
+            - prevAvgInvoiceToPaidDays
+      required:
+        - totalClients
+        - activeJobs
+        - pendingEstimates
+        - outstandingInvoices
+        - revenueThisMonth
+        - revenueLastMonth
+        - jobsByStatus
+        - recentJobs
+        - upcomingSchedule
+        - missingTaxFormsCount
+        - draftCount
+        - standing
+
+    CustomerRequestDraft:
+      type: object
+      properties:
+        id:
+          type: integer
+        estimateNumber:
+          type: string
+        title:
+          type: string
+          nullable: true
+        clientId:
+          type: integer
+          nullable: true
+        clientName:
+          type: string
+          nullable: true
+        status:
+          type: string
+        total:
+          type: number
+        projectType:
+          type: string
+        description:
+          type: string
+        timeline:
+          type: string
+        photoCount:
+          type: integer
+          description: Distinct Drive photo files attached to the request.
+        createdAt:
+          type: string
+        siteVisitDate:
+          type: string
+          nullable: true
+        siteVisitTime:
+          type: string
+          nullable: true
+        siteVisitCrew:
+          type: string
+          nullable: true
+        reachedOut:
+          type: boolean
+          description: |
+            Purely-visual reminder flag — the team has contacted the client
+            and is waiting on a response. Stored in the draft's notes JSON.
+      required:
+        - id
+        - estimateNumber
+        - title
+        - clientId
+        - clientName
+        - status
+        - total
+        - projectType
+        - description
+        - timeline
+        - photoCount
+        - createdAt
+        - siteVisitDate
+        - siteVisitTime
+        - siteVisitCrew
+        - reachedOut
+
+    Lead:
+      type: object
+      properties:
+        id:
+          type: integer
+        firstName:
+          type: string
+        lastName:
+          type: string
+        company:
+          type: string
+          nullable: true
+        email:
+          type: string
+          nullable: true
+        phone:
+          type: string
+          nullable: true
+        source:
+          type: string
+          nullable: true
+        stage:
+          type: string
+        notes:
+          type: string
+          nullable: true
+        projectType:
+          type: string
+          nullable: true
+        estimatedValue:
+          type: string
+          nullable: true
+        payout:
+          type: number
+          nullable: true
+          description: |
+            Explicit worker payout amount in dollars set by an admin from
+            the scheduled-quote view. When null, worker-portal endpoints
+            fall back to computing 60% of `estimatedValue` so legacy leads
+            continue to show a suggested payout.
+        projectedStartDate:
+          type: string
+          nullable: true
+        convertedToClientId:
+          type: integer
+          nullable: true
+        assignedWorkerId:
+          type: integer
+          nullable: true
+          description: |
+            Denormalized pointer to the primary worker's ID (mirrors the
+            row in `assignedWorkers` where `isPrimary` is true). Kept for
+            backwards compatibility with payouts and legacy queries — for
+            multi-worker UIs, use `assignedWorkers`.
+        assignedWorkers:
+          type: array
+          description: |
+            All workers assigned to this lead. Empty when the lead is
+            unassigned. Exactly one entry has `isPrimary: true` when the
+            array is non-empty.
+          items:
+            $ref: "#/components/schemas/LeadAssignment"
+        autoRemoveAt:
+          type: string
+        lastReminderSentAt:
+          type: string
+          nullable: true
+        supersededByLeadId:
+          type: integer
+          nullable: true
+          description: ID of the newer lead that has taken over this lead's slot in the pipeline, or null if this lead is still active.
+        supersededAt:
+          type: string
+          nullable: true
+          description: ISO timestamp of when this lead was marked as superseded.
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+      required:
+        - id
+        - firstName
+        - lastName
+        - stage
+        - autoRemoveAt
+        - createdAt
+        - updatedAt
+
+    CreateLeadBody:
+      type: object
+      properties:
+        firstName:
+          type: string
+        lastName:
+          type: string
+        company:
+          type: string
+          nullable: true
+        email:
+          type: string
+          nullable: true
+        phone:
+          type: string
+          nullable: true
+        source:
+          type: string
+          nullable: true
+        stage:
+          type: string
+          default: new
+        notes:
+          type: string
+          nullable: true
+        projectType:
+          type: string
+          nullable: true
+        estimatedValue:
+          type: string
+          nullable: true
+        payout:
+          type: number
+          nullable: true
+        projectedStartDate:
+          type: string
+          nullable: true
+        clientId:
+          type: integer
+          nullable: true
+          description: |
+            Pre-link this new lead to an existing client. When set, the
+            new lead's `convertedToClientId` is initialized to this
+            client, the dedup/supersede pass is skipped (this is an
+            explicit "add another lead for the same client" action), and
+            missing contact fields are filled in from the client row.
+            Used by the "Add separate lead" action on the Clients page.
+      required:
+        - firstName
+        - lastName
+
+    UpdateLeadBody:
+      type: object
+      properties:
+        firstName:
+          type: string
+        lastName:
+          type: string
+        company:
+          type: string
+          nullable: true
+        email:
+          type: string
+          nullable: true
+        phone:
+          type: string
+          nullable: true
+        source:
+          type: string
+          nullable: true
+        stage:
+          type: string
+        notes:
+          type: string
+          nullable: true
+        projectType:
+          type: string
+          nullable: true
+        estimatedValue:
+          type: string
+          nullable: true
+        payout:
+          type: number
+          nullable: true
+        projectedStartDate:
+          type: string
+          nullable: true
+
+    AuthUser:
+      type: object
+      required: [id, email, firstName, lastName, profileImageUrl]
+      properties:
+        id:
+          type: string
+        email:
+          type: [string, 'null']
+          format: email
+        firstName:
+          type: [string, 'null']
+        lastName:
+          type: [string, 'null']
+        profileImageUrl:
+          type: [string, 'null']
+    AuthUserEnvelope:
+      type: object
+      required: [user]
+      properties:
+        user:
+          oneOf:
+            - $ref: '#/components/schemas/AuthUser'
+            - type: 'null'
+    MobileTokenExchangeRequest:
+      type: object
+      required: [code, code_verifier, redirect_uri, state]
+      properties:
+        code:
+          type: string
+          minLength: 1
+        code_verifier:
+          type: string
+          minLength: 1
+        redirect_uri:
+          type: string
+          minLength: 1
+          format: uri
+        state:
+          type: string
+          minLength: 1
+        nonce:
+          type: string
+          minLength: 1
+    MobileTokenExchangeSuccess:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+    LogoutSuccess:
+      type: object
+      required: [success]
+      properties:
+        success:
+          type: boolean
+          const: true
+    AssignLeadBody:
+      type: object
+      description: |
+        Multi-worker assignment payload. `workerIds` is the full set of
+        workers to assign (an empty array unassigns everyone), and
+        `primaryWorkerId` must be one of those IDs and identifies the
+        foreman who keeps pricing/payout visibility and ownership of payroll
+        ties. The legacy single-worker shape (`{ workerId }`) is still
+        accepted for backwards compatibility — a non-null `workerId` is
+        treated as `{ workerIds: [workerId], primaryWorkerId: workerId }`
+        and `null` unassigns.
+      properties:
+        workerIds:
+          type: array
+          items:
+            type: integer
+          description: |
+            The complete set of worker IDs to assign to the lead. An empty
+            array unassigns all workers. Must contain `primaryWorkerId`.
+        primaryWorkerId:
+          type: integer
+          nullable: true
+          description: |
+            The worker ID to mark as primary (foreman). Required when
+            `workerIds` is non-empty; ignored when it is empty.
+        workerId:
+          type: integer
+          nullable: true
+          description: |
+            Legacy single-worker field. Pass `null` to unassign or an
+            integer to assign just that worker as the primary. Mutually
+            exclusive with `workerIds` — clients should prefer `workerIds`.
+
+    LeadAssignment:
+      type: object
+      description: |
+        One worker assigned to a lead. `isPrimary` marks the foreman who
+        retains pricing/payout visibility and is mirrored to
+        `leads.assignedWorkerId`.
+      required: [workerId, isPrimary]
+      properties:
+        workerId:
+          type: integer
+        workerName:
+          type: string
+          nullable: true
+        isPrimary:
+          type: boolean
+
+    WorkerOpenJob:
+      type: object
+      description: |
+        Strictly redacted open-job projection. This schema intentionally has
+        no client identity/contact fields, exact address, title, money, media,
+        or documents. Scope and job specifications are safe to share.
+      required:
+        - id
+        - jobType
+        - status
+        - latestRequestStatus
+      properties:
+        id:
+          type: integer
+        jobType:
+          type: string
+        status:
+          type: string
+        scopeOfWork:
+          type: [string, "null"]
+        city:
+          type: [string, "null"]
+        state:
+          type: [string, "null"]
+        phase:
+          type: [string, "null"]
+        startDate:
+          type: [string, "null"]
+        endDate:
+          type: [string, "null"]
+        squareFootage:
+          type: [number, "null"]
+        concreteDepth:
+          type: [number, "null"]
+        concreteMix:
+          type: [string, "null"]
+        estimatedYards:
+          type: [number, "null"]
+        latestRequestStatus:
+          type: [string, "null"]
+          enum: [pending, accepted, denied, null]
+
+    WorkerJobRequestInput:
+      type: object
+      additionalProperties: false
+      required: [pricingChoice]
+      properties:
+        pricingChoice:
+          type: string
+          enum: [company_pricing, own_bid]
+        ownBidAmount:
+          type: number
+          exclusiveMinimum: 0
+          description: Required only for own_bid and omitted for company_pricing.
+
+    WorkerJobRequest:
+      type: object
+      description: The worker's own request plus only the safe job summary.
+      required:
+        - id
+        - jobId
+        - pricingChoice
+        - ownBidAmount
+        - status
+        - decidedAt
+        - createdAt
+        - jobType
+      properties:
+        id:
+          type: integer
+        jobId:
+          type: integer
+        pricingChoice:
+          type: string
+          enum: [company_pricing, own_bid]
+        ownBidAmount:
+          type: [number, "null"]
+        status:
+          type: string
+          enum: [pending, accepted, denied]
+        decidedAt:
+          type: [string, "null"]
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        jobType:
+          type: string
+        city:
+          type: [string, "null"]
+        state:
+          type: [string, "null"]
+        phase:
+          type: [string, "null"]
+        startDate:
+          type: [string, "null"]
+        endDate:
+          type: [string, "null"]
+
+    AdminJobRequest:
+      type: object
+      required:
+        - id
+        - jobId
+        - jobTitle
+        - workerId
+        - workerName
+        - pricingChoice
+        - ownBidAmount
+        - status
+        - decidedAt
+        - createdAt
+      properties:
+        id:
+          type: integer
+        jobId:
+          type: integer
+        jobTitle:
+          type: string
+        workerId:
+          type: integer
+        workerName:
+          type: string
+        pricingChoice:
+          type: string
+          enum: [company_pricing, own_bid]
+        ownBidAmount:
+          type: [number, "null"]
+        status:
+          type: string
+          enum: [pending, accepted, denied]
+        decidedAt:
+          type: [string, "null"]
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        city:
+          type: [string, "null"]
+        state:
+          type: [string, "null"]
+        startDate:
+          type: [string, "null"]
+
+    JobRequestDecision:
+      type: object
+      required: [requestId, jobId, workerId, status, decidedAt]
+      properties:
+        requestId:
+          type: integer
+        jobId:
+          type: integer
+        workerId:
+          type: integer
+        status:
+          type: string
+          enum: [accepted, denied]
+        decidedAt:
+          type: string
+          format: date-time
+
+    WorkerPortalLead:
+      type: object
+      description: |
+        Worker-portal view of a scheduled lead. Pricing fields are
+        deliberately omitted because workers should not see deal value.
+      required:
+        - id
+        - firstName
+        - lastName
+        - stage
+        - lastReminderSentAt
+      properties:
+        id:
+          type: integer
+        firstName:
+          type: string
+        lastName:
+          type: string
+        rccNumber:
+          type: string
+          nullable: true
+        address:
+          type: string
+          nullable: true
+        phone:
+          type: string
+          nullable: true
+        email:
+          type: string
+          nullable: true
+        projectType:
+          type: string
+          nullable: true
+        projectedStartDate:
+          type: string
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+        stage:
+          type: string
+        lastReminderSentAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: |
+            ISO timestamp of the last reminder email sent to this lead, or `null`
+            if no reminder has been sent yet. Surfaced so workers can see whether
+            an admin already nudged the customer before they reach out themselves.
+        isPrimary:
+          type: boolean
+          description: |
+            True when the requesting worker is the lead's primary (foreman).
+            Non-primary workers see the job but pricing/payout fields are
+            withheld by the server.
+        coAssignedWorkers:
+          type: array
+          description: |
+            Other workers assigned to the same lead (excluding the
+            requesting worker). Lets the worker portal show the rest of
+            the crew without leaking employee data outside the job.
+          items:
+            type: object
+            required: [workerId, isPrimary]
+            properties:
+              workerId:
+                type: integer
+              workerName:
+                type: string
+                nullable: true
+              isPrimary:
+                type: boolean
+
+    WorkerPortalMyJob:
+      type: object
+      description: |
+        One row of the worker's "My Jobs" history. Money rules: `payout`
+        is present only when the requesting worker is the lead's primary
+        assignee; `paid` reflects non-draft 1099 payroll runs only.
+      required:
+        - leadId
+        - firstName
+        - lastName
+        - stage
+        - isPrimary
+        - paid
+        - updatedAt
+      properties:
+        leadId:
+          type: integer
+        firstName:
+          type: string
+        lastName:
+          type: string
+        rccNumber:
+          type: string
+          nullable: true
+        address:
+          type: string
+          nullable: true
+        projectType:
+          type: string
+          nullable: true
+        projectedStartDate:
+          type: string
+          nullable: true
+        stage:
+          type: string
+        jobId:
+          type: integer
+          nullable: true
+          description: Linked job id for folder navigation; null while no job exists yet.
+        jobTitle:
+          type: string
+          nullable: true
+        jobStatus:
+          type: string
+          nullable: true
+        startDate:
+          type: string
+          nullable: true
+        endDate:
+          type: string
+          nullable: true
+        updatedAt:
+          type: string
+          format: date-time
+        isPrimary:
+          type: boolean
+        payout:
+          type: number
+          nullable: true
+          description: Worker's own payout in dollars. Only present for primary assignees.
+        paid:
+          type: boolean
+          description: True once a non-draft 1099 payroll run exists for this worker + job.
+
+    WorkerPortalFolderDocument:
+      type: object
+      required: [id, jobId, fileName, category]
+      properties:
+        id:
+          type: integer
+        jobId:
+          type: integer
+        objectPath:
+          type: string
+          nullable: true
+        driveFileId:
+          type: string
+          nullable: true
+        fileName:
+          type: string
+        fileType:
+          type: string
+          nullable: true
+        category:
+          type: string
+        notes:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          nullable: true
+
+    WorkerPortalFolderPhoto:
+      type: object
+      required: [id, jobId]
+      properties:
+        id:
+          type: integer
+        jobId:
+          type: integer
+        workerId:
+          type: integer
+          nullable: true
+        workerName:
+          type: string
+          nullable: true
+        objectPath:
+          type: string
+          nullable: true
+        driveFileId:
+          type: string
+          nullable: true
+        caption:
+          type: string
+          nullable: true
+        visibleToClient:
+          type: boolean
+          nullable: true
+        createdAt:
+          type: string
+          nullable: true
+
+    WorkerPortalJobFolder:
+      type: object
+      description: |
+        Worker view of a job folder. Contains no internal financials —
+        the only money field is `myPayout` (primary assignees only).
+      required: [job, documents, photos, isPrimary, updatedAt]
+      properties:
+        job:
+          type: object
+          required: [id, title, status, updatedAt]
+          properties:
+            id:
+              type: integer
+            title:
+              type: string
+            clientName:
+              type: string
+              nullable: true
+            clientEmail:
+              type: string
+              nullable: true
+            clientPhone:
+              type: string
+              nullable: true
+            jobType:
+              type: string
+              nullable: true
+            status:
+              type: string
+            description:
+              type: string
+              nullable: true
+            address:
+              type: string
+              nullable: true
+            city:
+              type: string
+              nullable: true
+            state:
+              type: string
+              nullable: true
+            squareFootage:
+              type: number
+              nullable: true
+            concreteDepth:
+              type: number
+              nullable: true
+            concreteMix:
+              type: string
+              nullable: true
+            estimatedYards:
+              type: number
+              nullable: true
+            phase:
+              type: string
+              nullable: true
+            startDate:
+              type: string
+              nullable: true
+            endDate:
+              type: string
+              nullable: true
+            permitNeeded:
+              type: boolean
+            permitCompletedAt:
+              type: string
+              nullable: true
+            createdAt:
+              type: string
+              nullable: true
+            updatedAt:
+              type: string
+        lead:
+          type: object
+          nullable: true
+          properties:
+            id:
+              type: integer
+            rccNumber:
+              type: string
+              nullable: true
+            company:
+              type: string
+              nullable: true
+            address:
+              type: string
+              nullable: true
+            phone:
+              type: string
+              nullable: true
+            email:
+              type: string
+              nullable: true
+            projectedStartDate:
+              type: string
+              nullable: true
+        documents:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkerPortalFolderDocument"
+        photos:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkerPortalFolderPhoto"
+        isPrimary:
+          type: boolean
+        myPayout:
+          type: number
+          nullable: true
+          description: The worker's own payout in dollars; null unless primary.
+        updatedAt:
+          type: string
+
+    ConvertLeadBody:
+      type: object
+      properties:
+        createEstimate:
+          type: boolean
+          default: false
+        createInvoice:
+          type: boolean
+          default: false
+
+    ConvertLeadResult:
+      type: object
+      properties:
+        clientId:
+          type: integer
+        estimateId:
+          type: integer
+          nullable: true
+        invoiceId:
+          type: integer
+          nullable: true
+        scheduleId:
+          type: integer
+          nullable: true
+        message:
+          type: string
+      required:
+        - clientId
+        - message
+
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+
+    PayrollUnpaidJob:
+      type: object
+      required: [id, title]
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        totalValue:
+          type: string
+          nullable: true
+
+    PayrollWorker:
+      type: object
+      required: [id, name, email, status, classification, unpaidJobs]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        email:
+          type: string
+        status:
+          type: string
+        classification:
+          type: string
+          enum: [w2, "1099"]
+        hourlyRate:
+          type: string
+          nullable: true
+        federalWithholdingPercent:
+          type: string
+          nullable: true
+        unpaidJobs:
+          type: array
+          items:
+            $ref: '#/components/schemas/PayrollUnpaidJob'
+
+    PayrollRunsPage:
+      type: object
+      required: [rows, total, page, pageSize, hasMore, asOf]
+      properties:
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/PayrollRun'
+        total:
+          type: integer
+          description: Total runs matching the filter (across all pages).
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        hasMore:
+          type: boolean
+        asOf:
+          type: string
+          format: date-time
+          description: |
+            Snapshot bound used for this page. Clients should echo this
+            on subsequent page requests to keep pagination stable.
+
+    PayrollRun:
+      type: object
+      required: [id, workerId, classification, gross, net]
+      properties:
+        id:
+          type: integer
+        workerId:
+          type: integer
+        workerName:
+          type: string
+          nullable: true
+        classification:
+          type: string
+          enum: [w2, "1099"]
+        jobId:
+          type: integer
+          nullable: true
+        jobTitle:
+          type: string
+          nullable: true
+        hours:
+          type: string
+          nullable: true
+        hourlyRate:
+          type: string
+          nullable: true
+        gross:
+          type: string
+        federalWithholdingPercent:
+          type: string
+          nullable: true
+        federalAmount:
+          type: string
+        stateAmount:
+          type: string
+        socialSecurityAmount:
+          type: string
+        medicareAmount:
+          type: string
+        net:
+          type: string
+        notes:
+          type: string
+          nullable: true
+        driveFileId:
+          type: string
+          nullable: true
+        driveWebViewLink:
+          type: string
+          nullable: true
+        payDate:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+
+    CreatePayrollW2RunBody:
+      type: object
+      required: [classification, workerId, hours]
+      properties:
+        classification:
+          type: string
+          enum: [w2]
+        workerId:
+          type: integer
+        hours:
+          type: number
+        hourlyRate:
+          type: number
+          description: Optional per-run override; defaults to worker profile rate.
+        payDate:
+          type: string
+        notes:
+          type: string
+          nullable: true
+
+    CreatePayroll1099RunBody:
+      type: object
+      required: [classification, workerId, jobId, gross]
+      properties:
+        classification:
+          type: string
+          enum: ["1099"]
+        workerId:
+          type: integer
+        jobId:
+          type: integer
+        gross:
+          type: number
+          description: Payout amount. UI suggests 60% of the job's totalValue.
+        payDate:
+          type: string
+        notes:
+          type: string
+          nullable: true
+
+    CreatePayrollRunBody:
+      oneOf:
+        - $ref: '#/components/schemas/CreatePayrollW2RunBody'
+        - $ref: '#/components/schemas/CreatePayroll1099RunBody'
+      discriminator:
+        propertyName: classification
+
+    CreatePayrollRunResult:
+      type: object
+      required: [run]
+      properties:
+        run:
+          $ref: '#/components/schemas/PayrollRun'
+      description: |
+        Successful create. The Drive PDF receipt is REQUIRED and is
+        guaranteed to be uploaded before the run is persisted — if the
+        upload fails the API responds 502 and no DB record is written.
+
+    PayrollSummaryBucket:
+      type: object
+      required: [gross, net, count]
+      properties:
+        gross:
+          type: number
+        net:
+          type: number
+        count:
+          type: integer
+
+    PayrollSummary:
+      type: object
+      required: [ytd, month]
+      properties:
+        ytd:
+          $ref: '#/components/schemas/PayrollSummaryBucket'
+        month:
+          $ref: '#/components/schemas/PayrollSummaryBucket'

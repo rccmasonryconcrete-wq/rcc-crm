@@ -1,0 +1,266 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap');
+@import "tailwindcss";
+@import "tw-animate-css";
+@plugin "@tailwindcss/typography";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: hsl(var(--background));
+  --color-foreground: hsl(var(--foreground));
+  --color-border: hsl(var(--border));
+  --color-input: hsl(var(--input));
+  --color-ring: hsl(var(--ring));
+
+  --color-card: hsl(var(--card));
+  --color-card-foreground: hsl(var(--card-foreground));
+  --color-card-border: hsl(var(--card-border));
+
+  --color-popover: hsl(var(--popover));
+  --color-popover-foreground: hsl(var(--popover-foreground));
+  --color-popover-border: hsl(var(--popover-border));
+
+  --color-primary: hsl(var(--primary));
+  --color-primary-foreground: hsl(var(--primary-foreground));
+  --color-primary-border: var(--primary-border);
+
+  --color-secondary: hsl(var(--secondary));
+  --color-secondary-foreground: hsl(var(--secondary-foreground));
+  --color-secondary-border: var(--secondary-border);
+
+  --color-muted: hsl(var(--muted));
+  --color-muted-foreground: hsl(var(--muted-foreground));
+  --color-muted-border: var(--muted-border);
+
+  --color-accent: hsl(var(--accent));
+  --color-accent-foreground: hsl(var(--accent-foreground));
+  --color-accent-border: var(--accent-border);
+
+  --color-destructive: hsl(var(--destructive));
+  --color-destructive-foreground: hsl(var(--destructive-foreground));
+  --color-destructive-border: var(--destructive-border);
+
+  --color-sidebar: hsl(var(--sidebar));
+  --color-sidebar-foreground: hsl(var(--sidebar-foreground));
+  --color-sidebar-border: hsl(var(--sidebar-border));
+  --color-sidebar-primary: hsl(var(--sidebar-primary));
+  --color-sidebar-primary-foreground: hsl(var(--sidebar-primary-foreground));
+  --color-sidebar-accent: hsl(var(--sidebar-accent));
+  --color-sidebar-accent-foreground: hsl(var(--sidebar-accent-foreground));
+  --color-sidebar-ring: hsl(var(--sidebar-ring));
+
+  --font-sans: 'Inter', sans-serif;
+  --font-display: 'Outfit', sans-serif;
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  
+  --shadow-card: 0 4px 20px -2px rgba(0, 0, 0, 0.05), 0 0 3px rgba(0,0,0,0.02);
+  --shadow-elevated: 0 10px 30px -5px rgba(0, 0, 0, 0.08), 0 4px 10px -2px rgba(0, 0, 0, 0.04);
+}
+
+:root {
+  /* Warm light concrete theme */
+  --background: 40 20% 98%;
+  --foreground: 24 10% 15%;
+  --border: 30 10% 90%;
+  --input: 30 10% 90%;
+  --ring: 15 75% 55%;
+
+  --card: 0 0% 100%;
+  --card-foreground: 24 10% 15%;
+  --card-border: 30 10% 92%;
+
+  --popover: 0 0% 100%;
+  --popover-foreground: 24 10% 15%;
+  --popover-border: 30 10% 92%;
+
+  /* Terra Cotta / Burnt Orange */
+  --primary: 15 75% 55%;
+  --primary-foreground: 0 0% 100%;
+  
+  --secondary: 30 15% 94%;
+  --secondary-foreground: 24 10% 20%;
+
+  --muted: 30 10% 96%;
+  --muted-foreground: 24 5% 45%;
+
+  --accent: 30 20% 92%;
+  --accent-foreground: 24 10% 15%;
+
+  --destructive: 0 84% 60%;
+  --destructive-foreground: 0 0% 100%;
+
+  /* Very dark warm stone for sidebar */
+  --sidebar: 24 12% 14%;
+  --sidebar-foreground: 40 20% 96%;
+  --sidebar-border: 24 12% 20%;
+  --sidebar-primary: 15 75% 55%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent: 24 12% 20%;
+  --sidebar-accent-foreground: 40 20% 98%;
+  --sidebar-ring: 15 75% 55%;
+
+  --radius: 0.75rem;
+
+  --chart-1: 15 75% 55%; /* Terra Cotta */
+  --chart-2: 35 90% 50%; /* Goldenrod */
+  --chart-3: 200 15% 40%; /* Slate */
+  --chart-4: 150 20% 60%; /* Cool Gray */
+  --chart-5: 24 12% 30%; /* Dark Stone */
+}
+
+.dark {
+  --background: 24 12% 10%;
+  --foreground: 40 20% 96%;
+  --border: 24 12% 20%;
+  --input: 24 12% 20%;
+  --ring: 15 75% 55%;
+
+  --card: 24 10% 14%;
+  --card-foreground: 40 20% 96%;
+  --card-border: 24 12% 22%;
+
+  --popover: 24 10% 14%;
+  --popover-foreground: 40 20% 96%;
+  --popover-border: 24 12% 22%;
+
+  --primary: 15 75% 55%;
+  --primary-foreground: 0 0% 100%;
+
+  --secondary: 24 12% 20%;
+  --secondary-foreground: 40 20% 96%;
+
+  --muted: 24 10% 18%;
+  --muted-foreground: 30 10% 65%;
+
+  --accent: 24 12% 24%;
+  --accent-foreground: 40 20% 98%;
+
+  --destructive: 0 70% 50%;
+  --destructive-foreground: 0 0% 100%;
+
+  --sidebar: 24 14% 8%;
+  --sidebar-foreground: 40 20% 96%;
+  --sidebar-border: 24 12% 16%;
+  --sidebar-primary: 15 75% 55%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent: 24 12% 16%;
+  --sidebar-accent-foreground: 40 20% 98%;
+  --sidebar-ring: 15 75% 55%;
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply font-sans antialiased bg-background text-foreground selection:bg-primary/20 selection:text-primary;
+  }
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-display);
+    @apply tracking-tight font-semibold;
+  }
+}
+
+/* Custom Scrollbar for a more polished feel */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  @apply bg-muted-foreground/30 rounded-full border-2 border-solid border-transparent bg-clip-padding;
+}
+::-webkit-scrollbar-thumb:hover {
+  @apply bg-muted-foreground/50;
+}
+
+.quote-page {
+  width: 100%;
+  min-height: 10in;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  box-sizing: border-box;
+}
+
+.quote-page-break {
+  height: 2px;
+  background: repeating-linear-gradient(90deg, #d1d5db 0, #d1d5db 8px, transparent 8px, transparent 16px);
+  margin: 0;
+}
+
+@media print {
+  @page {
+    size: letter;
+    margin: 0;
+  }
+  body {
+    background: white !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  nav, header, .print\:hidden,
+  .lg\:w-72,
+  .lg\:flex-col.lg\:fixed,
+  .sticky.top-0 {
+    display: none !important;
+  }
+  .lg\:pl-72 {
+    padding-left: 0 !important;
+  }
+  .flex.h-screen {
+    height: auto !important;
+    overflow: visible !important;
+  }
+  .quote-document {
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    max-width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+  .quote-page {
+    min-height: auto;
+    height: auto;
+    page-break-after: always;
+    break-after: page;
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+  .quote-page > div {
+    padding: 0.4in !important;
+  }
+  .quote-page:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
+  /* Photos page may overflow a single sheet; allow it to span pages
+     but never split an individual photo across the page break. */
+  .quote-page.quote-page-photos {
+    page-break-inside: auto;
+    break-inside: auto;
+  }
+  .quote-page.quote-page-photos .quote-photo-item {
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+  .quote-page.quote-page-photos img {
+    max-height: 3.2in !important;
+    width: auto !important;
+    max-width: 100% !important;
+    object-fit: contain;
+  }
+  .quote-page-break {
+    display: none !important;
+    height: 0;
+    margin: 0;
+    padding: 0;
+  }
+}
