@@ -89,6 +89,9 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ["**/*.{js,css,html,ico,png,svg,jpg,woff,woff2}"],
+        // The main app bundle is ~2.1 MB; Workbox refuses to precache files over
+        // its 2 MiB default, which fails the build. Allow up to 4 MiB.
+        maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         // API navigation includes server-rendered customer link previews.
         // Serving the SPA here bypasses their redirect and falls into AuthGate.
         navigateFallbackDenylist: [/\/api(?:\/|$)/],

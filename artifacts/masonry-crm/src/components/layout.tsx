@@ -505,7 +505,6 @@ function JobStageTabs({ location, badgeCounts }: { location: string; badgeCounts
           );
         })}
       </nav>
-      <p className="mt-2 px-1 text-xs text-muted-foreground">{t(current.descKey)}</p>
     </div>
   );
 }
