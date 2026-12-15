@@ -29,7 +29,7 @@ import {
   ClipboardList,
   SearchCheck,
   Folder } from "lucide-react";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger, SheetTitle } from "@/components/ui/sheet";
@@ -480,6 +480,14 @@ export function Layout({ children, mode }: { children: React.ReactNode; mode: "a
 function JobStageTabs({ location, badgeCounts }: { location: string; badgeCounts: BadgeCounts }) {
   const t = useT();
   const current = currentJobStage(location);
+  const activeRef = useRef<HTMLAnchorElement | null>(null);
+  // On narrow screens the tabs scroll sideways; keep the current stage visible.
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      activeRef.current?.scrollIntoView?.({ inline: "end", block: "nearest" });
+    }, 150);
+    return () => window.clearTimeout(id);
+  }, [current?.href]);
   if (!current) return null;
   return (
     <div className="mb-6" data-testid="job-stage-tabs">
@@ -488,7 +496,7 @@ function JobStageTabs({ location, badgeCounts }: { location: string; badgeCounts
           const active = st.href === current.href;
           const count = st.badge ? badgeCounts[st.badge] ?? 0 : 0;
           return (
-            <Link key={st.href} href={st.href} className="shrink-0" aria-current={active ? "page" : undefined}>
+            <Link key={st.href} href={st.href} className="shrink-0" aria-current={active ? "page" : undefined} ref={active ? activeRef : undefined}>
               <div
                 data-testid={`stage-tab-${st.nameKey.split(".")[1]}`}
                 className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors ${
