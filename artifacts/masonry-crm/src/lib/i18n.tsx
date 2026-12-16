@@ -624,6 +624,16 @@ const EN: Dict = {
 
   // Materials
   "materials.nameRequired": "Name required",
+  "materials.editTitle": "Edit material",
+  "materials.edit": "Edit",
+  "materials.supplier": "Supplier",
+  "materials.supplierPlaceholder": "e.g. Home Depot, local yard",
+  "materials.cat.mortar": "Mortar",
+  "materials.cat.pavers": "Pavers",
+  "materials.cat.tools": "Tools",
+  "materials.cat.other": "Other",
+  "materials.unit.sqft": "Sq ft",
+  "materials.unit.pallet": "Pallet",
   "materials.add": "Add Material",
 
   "form.firstName": "First Name",
@@ -3574,6 +3584,16 @@ const ES: Dict = {
   "schedule.moveTitle": "Mover a otro día",
 
   "materials.nameRequired": "Se requiere un nombre",
+  "materials.editTitle": "Editar material",
+  "materials.edit": "Editar",
+  "materials.supplier": "Proveedor",
+  "materials.supplierPlaceholder": "ej. Home Depot, depósito local",
+  "materials.cat.mortar": "Mortero",
+  "materials.cat.pavers": "Adoquines",
+  "materials.cat.tools": "Herramientas",
+  "materials.cat.other": "Otro",
+  "materials.unit.sqft": "Pie²",
+  "materials.unit.pallet": "Tarima",
   "materials.add": "Agregar material",
 
   "form.firstName": "Nombre",

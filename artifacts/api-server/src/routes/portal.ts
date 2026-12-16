@@ -2,6 +2,10 @@ import { Router, type IRouter } from "express";
 import { db, clientsTable, invoicesTable, scheduleTable, jobsTable, jobPhotosTable, estimatesTable, signingTokensTable, jobDepositsTable, type Invoice } from "@workspace/db";
 import { eq, and, gte, lte, sql, inArray, desc } from "drizzle-orm";
 import { computeDepositAuto } from "../lib/depositAuto";
+import { Readable } from "stream";
+import type { ReadableStream as WebReadableStream } from "stream/web";
+import { downloadFileFromDrive, isDriveNotFoundError } from "../lib/googleDrive";
+import { ObjectStorageService, ObjectNotFoundError } from "../lib/objectStorage";
 
 interface PaymentMilestone {
   label: string;
@@ -30,6 +34,48 @@ async function getClientByToken(token: string) {
     .where(eq(clientsTable.portalToken, token));
   return client || null;
 }
+
+// A progress photo for the customer portal. Only photos marked visible to
+// the client, on that client's own jobs, can be fetched with their link.
+router.get("/portal/:token/photos/:photoId", async (req, res) => {
+  try {
+    const client = await getClientByToken(req.params.token);
+    const photoId = Number(req.params.photoId);
+    if (!client || !Number.isInteger(photoId)) { res.status(404).end(); return; }
+    const [photo] = await db
+      .select({ driveFileId: jobPhotosTable.driveFileId, objectPath: jobPhotosTable.objectPath })
+      .from(jobPhotosTable)
+      .innerJoin(jobsTable, eq(jobsTable.id, jobPhotosTable.jobId))
+      .where(and(
+        eq(jobPhotosTable.id, photoId),
+        eq(jobPhotosTable.visibleToClient, true),
+        eq(jobsTable.clientId, client.id),
+        eq(jobsTable.companyId, client.companyId),
+      ))
+      .limit(1);
+    if (!photo) { res.status(404).end(); return; }
+    res.setHeader("Cache-Control", "private, max-age=3600");
+    if (photo.driveFileId) {
+      const file = await downloadFileFromDrive(photo.driveFileId);
+      res.setHeader("Content-Type", file.mimeType);
+      Readable.fromWeb(file.stream as unknown as WebReadableStream<Uint8Array>).pipe(res);
+      return;
+    }
+    if (photo.objectPath) {
+      const storage = new ObjectStorageService();
+      const file = await storage.getObjectEntityFile(photo.objectPath);
+      const response = await storage.downloadObject(file);
+      res.setHeader("Content-Type", response.headers.get("Content-Type") ?? "application/octet-stream");
+      Readable.fromWeb(response.body as unknown as WebReadableStream<Uint8Array>).pipe(res);
+      return;
+    }
+    res.status(404).end();
+  } catch (err) {
+    if (isDriveNotFoundError(err) || err instanceof ObjectNotFoundError) { res.status(404).end(); return; }
+    console.error("[portal photo]", err);
+    res.status(500).end();
+  }
+});
 
 router.get("/portal/:token", async (req, res) => {
   try {

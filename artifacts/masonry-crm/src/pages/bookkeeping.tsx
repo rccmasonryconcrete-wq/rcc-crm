@@ -351,7 +351,7 @@ export default function Bookkeeping() {
           </div>
           <DialogFooter>
             <Button variant="outline" className="rounded-xl" disabled={savingGeneral} onClick={() => setGeneralOpen(false)}>
-              {t("btn.cancel")}
+              {t("common.cancel")}
             </Button>
             <Button className="rounded-xl" disabled={savingGeneral} onClick={submitGeneralExpense}>
               {savingGeneral && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}

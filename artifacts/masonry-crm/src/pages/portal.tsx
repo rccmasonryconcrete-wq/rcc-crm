@@ -614,7 +614,7 @@ export default function Portal() {
               {jobPhotos.map((photo) => (
                 <div key={photo.id} className="group relative rounded-xl overflow-hidden bg-muted border border-border/50 aspect-square">
                   <img
-                    src={`${BASE}/api/uploads/${photo.objectPath}`}
+                    src={`${BASE}/api/portal/${encodeURIComponent(token ?? "")}/photos/${photo.id}`}
                     alt={photo.caption || t("cportal.progressPhotoAlt")}
                     className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-105"
                     onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
