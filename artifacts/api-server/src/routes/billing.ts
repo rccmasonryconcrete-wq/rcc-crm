@@ -21,6 +21,7 @@ import {
   mapStripeStatus,
   monthlyPriceCents,
 } from "../lib/billing";
+import { aiUsageThisMonth } from "../lib/aiQuota";
 
 const router: IRouter = Router();
 const MIN_TRIAL_HANDOFF_MS = 48 * 60 * 60 * 1000; // Stripe needs trial_end ≥ 48h out
@@ -45,7 +46,11 @@ router.get("/billing/status", async (req: Request, res: Response) => {
   const row = await loadBillingRow(companyId);
   if (!row) { res.status(404).json({ error: "Company not found" }); return; }
   const state = billingState(row);
+  const ai = await aiUsageThisMonth(companyId);
   res.json({
+    aiUsed: ai.used,
+    aiLimit: ai.limit,
+    aiUnlimited: ai.unlimited,
     ...state,
     // When billing isn't switched on, nobody is ever locked out.
     hasAccess: billingEnforced() ? state.hasAccess : true,

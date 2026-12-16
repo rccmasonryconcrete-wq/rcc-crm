@@ -1,4 +1,5 @@
 import { getCompanyPricing } from "./company-pricing";
+import { requireAiCredit } from "../lib/aiQuota";
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
 import Anthropic from "@anthropic-ai/sdk";
 import { db, workersTable } from "@workspace/db";
@@ -195,6 +196,7 @@ function normalizeReceiptScan(parsed: unknown): ReceiptScanResult {
 }
 
 router.post("/ai/scan-receipt", requireAiAuthAnyWorker, async (req, res) => {
+  if (!(await requireAiCredit(res.locals.aiCompanyId as number | null | undefined, res))) return;
   try {
     const { image, mimeType } = req.body;
     if (!image || typeof image !== "string") {
@@ -354,6 +356,7 @@ Respond with ONLY valid JSON in this exact shape:
 // then runs these through the duplicate cross-reference and imports only the
 // not-yet-recorded ones as general overhead expenses.
 router.post("/ai/parse-bank-statement", requireAiAuthPmForeman, async (req, res) => {
+  if (!(await requireAiCredit(res.locals.aiCompanyId as number | null | undefined, res))) return;
   try {
     const { file, mimeType } = req.body ?? {};
     if (!file || typeof file !== "string") {
@@ -577,6 +580,7 @@ function normalizeStairEstimate(parsed: unknown, pricing?: StairPricing): StairE
 }
 
 router.post("/ai/estimate-stairs", requireAiAuthPmForeman, async (req, res) => {
+  if (!(await requireAiCredit(res.locals.aiCompanyId as number | null | undefined, res))) return;
   try {
     const { stepType, numSteps, lengthFt, widthFt, heightIn, topPadSqFt } = req.body;
     const steps = Number(numSteps);
@@ -686,6 +690,7 @@ function normalizeBlockWallEstimate(
 }
 
 router.post("/ai/estimate-block-wall", requireAiAuthPmForeman, async (req, res) => {
+  if (!(await requireAiCredit(res.locals.aiCompanyId as number | null | undefined, res))) return;
   try {
     const { sqft, materialType } = req.body ?? {};
     const wallSqft = Number(sqft);
@@ -730,6 +735,7 @@ router.post("/ai/estimate-block-wall", requireAiAuthPmForeman, async (req, res) 
 });
 
 router.post("/ai/suggest-scope", requireAiAuthPmForeman, async (req, res) => {
+  if (!(await requireAiCredit(res.locals.aiCompanyId as number | null | undefined, res))) return;
   try {
     const { description, projectType, clientName } = req.body;
     if (!description || typeof description !== "string") {

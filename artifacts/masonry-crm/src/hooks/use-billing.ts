@@ -11,6 +11,9 @@ export type BillingStatus = {
   stripeConfigured: boolean;
   priceCents: number;
   hasSubscription: boolean;
+  aiUsed?: number;
+  aiLimit?: number;
+  aiUnlimited?: boolean;
 };
 
 export const BILLING_QUERY_KEY = ["billing-status"];

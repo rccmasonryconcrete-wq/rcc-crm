@@ -9,6 +9,7 @@ import {
   AssignLeadBody,
   ConvertLeadBody,
 } from "@workspace/api-zod";
+import { requireAiCredit } from "../lib/aiQuota";
 import { getJobFolderId, uploadFileToJobFolder, findFileInFolder, listFilesInFolderByPattern, deleteFileFromDrive, downloadFileFromDrive } from "../lib/googleDrive";
 import { type QuotePdfPhoto, type QuotePdfData } from "../lib/quotePdf";
 import { runInWorker } from "../lib/runInWorker";
@@ -833,6 +834,7 @@ router.post("/leads/:id/ai-estimate", async (req, res) => {
 
     const clientName = [lead.firstName, lead.lastName].filter(Boolean).join(" ").trim() || null;
 
+    if (!(await requireAiCredit(companyId, res))) return;
     let result;
     try {
       result = await generateLeadEstimate({

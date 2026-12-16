@@ -20,6 +20,7 @@ import {
 } from "../lib/marketingGeneration";
 import { getCompanyIdentity, type CompanyIdentity } from "../lib/companyIdentity";
 import { buildCampaignPdf } from "../lib/marketingPdf";
+import { consumeAiCredit, requireAiCredit, AI_LIMIT_MESSAGE } from "../lib/aiQuota";
 import { uploadFileToMarketingFolder } from "../lib/googleDrive";
 import {
   sendOutlookEmail,
@@ -147,6 +148,8 @@ export async function runMarketingCampaignForCompany(
   const fresh: FreshPair[] = [];
   const seenNormalized = new Set(priorNormalized);
   let socialPosts: Awaited<ReturnType<typeof generateMarketingCampaign>>["socialPosts"] | null = null;
+  // One AI credit per marketing run (regenerate attempts inside are free).
+  if (!(await consumeAiCredit(companyId))) throw new Error(AI_LIMIT_MESSAGE);
   const MAX_GENERATION_ATTEMPTS = 3;
   for (let attempt = 0; attempt < MAX_GENERATION_ATTEMPTS && fresh.length < 3; attempt++) {
     const generated = await generateMarketingCampaign({
@@ -677,6 +680,7 @@ router.post("/marketing/items/:id/regenerate", async (req: Request, res: Respons
     res.status(409).json({ error: `Only pending or rejected items can be regenerated` });
     return;
   }
+  if (!(await requireAiCredit(item.companyId, res))) return;
   try {
     const identity = await getCompanyIdentity(item.companyId);
     const regenerated = await regenerateMarketingItem({

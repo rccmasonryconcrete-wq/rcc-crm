@@ -73,3 +73,6 @@ services:
         sync: false
       - key: TWILIO_FROM_NUMBER
         sync: false
+      # ---- AI allowance ----
+      - key: AI_MONTHLY_LIMIT      # AI actions per company per month (exempt = unlimited)
+        value: "200"

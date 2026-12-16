@@ -68,6 +68,11 @@ export function BillingCard() {
         <h2 className="text-lg font-semibold">{t("billing.title")}</h2>
       </div>
       <p className="text-sm">{line}</p>
+      {data.aiUnlimited === false && data.aiLimit != null && (
+        <p className="text-sm text-muted-foreground" data-testid="text-ai-usage">
+          {t("billing.aiUsage", { used: String(data.aiUsed ?? 0), limit: String(data.aiLimit) })}
+        </p>
+      )}
       {data.status !== "exempt" && (
         <>
           <p className="text-sm text-muted-foreground">{t("billing.plan", { price: formatPrice(data.priceCents) })}</p>
