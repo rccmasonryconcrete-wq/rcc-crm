@@ -310,13 +310,13 @@ async function archiveCampaignToDrive(
     // it for the manual Retry button.
     let uploaded: Awaited<ReturnType<typeof uploadFileToMarketingFolder>>;
     try {
-      uploaded = await uploadFileToMarketingFolder(pdf, fileName, "application/pdf");
+      uploaded = await uploadFileToMarketingFolder(campaign.companyId, pdf, fileName, "application/pdf");
     } catch (firstErr) {
       console.warn(
         `[Marketing] Drive upload failed for campaign ${campaign.id}, retrying once:`,
         firstErr,
       );
-      uploaded = await uploadFileToMarketingFolder(pdf, fileName, "application/pdf");
+      uploaded = await uploadFileToMarketingFolder(campaign.companyId, pdf, fileName, "application/pdf");
     }
     await db
       .update(marketingCampaignsTable)

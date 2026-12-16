@@ -768,6 +768,7 @@ router.post(
       const oldDriveFileId = worker.taxFormDriveFileId;
       const driveFileName = `${kind}_${sanitizeFilename(worker.name)}_${Date.now()}_${sanitizeFilename(file.originalname)}`;
       const { driveFileId } = await uploadFileToJobFolder(
+        worker.companyId,
         null,
         TAX_FORM_FOLDER_TITLE,
         file.buffer,
@@ -1769,7 +1770,7 @@ router.post("/worker-portal/jobs/:jobId/photos/upload", workerUpload.single("fil
     const { rccNumber, title } = await getWorkerJobRccInfo(jobId);
     const ext = file.originalname.split(".").pop() || "jpg";
     const driveFileName = `photo_${caption || "img"}_${Date.now()}.${ext}`;
-    const { driveFileId } = await uploadFileToJobFolder(rccNumber, title, file.buffer, driveFileName, file.mimetype);
+    const { driveFileId } = await uploadFileToJobFolder(worker.companyId, rccNumber, title, file.buffer, driveFileName, file.mimetype);
 
     async function cleanupDriveOnFailure() {
       try { await deleteFileFromDrive(driveFileId); } catch (cleanupErr) {
@@ -1851,7 +1852,7 @@ router.post("/worker-portal/jobs/:jobId/expenses/receipt-upload", workerUpload.s
 
     const { rccNumber, title } = await getWorkerJobRccInfo(jobId);
     const driveFileName = `receipt_${Date.now()}.${file.originalname.split(".").pop() || "jpg"}`;
-    const { driveFileId } = await uploadFileToJobFolder(rccNumber, title, file.buffer, driveFileName, file.mimetype);
+    const { driveFileId } = await uploadFileToJobFolder(worker.companyId, rccNumber, title, file.buffer, driveFileName, file.mimetype);
     res.json({ driveFileId });
   } catch (err: unknown) {
     console.error("Worker receipt upload error:", err);
@@ -1955,7 +1956,7 @@ router.post("/worker-portal/jobs/:jobId/expenses", workerUpload.single("file"), 
     if (file) {
       const { rccNumber, title } = await getWorkerJobRccInfo(jobId);
       const driveFileName = `receipt_${Date.now()}.${file.originalname.split(".").pop() || "jpg"}`;
-      const uploaded = await uploadFileToJobFolder(rccNumber, title, file.buffer, driveFileName, file.mimetype);
+      const uploaded = await uploadFileToJobFolder(worker.companyId, rccNumber, title, file.buffer, driveFileName, file.mimetype);
       uploadedDriveFileId = uploaded.driveFileId;
     }
     const effectiveDriveFileId = uploadedDriveFileId ?? callerDriveFileId;
@@ -2235,6 +2236,7 @@ router.post(
       const folderTitle = `${lead.firstName ?? ""} ${lead.lastName ?? ""}`.trim() || `Lead-${leadId}`;
       const driveFileName = `${Date.now()}_${sanitizeFilename(file.originalname)}`;
       const { driveFileId } = await uploadFileToJobFolder(
+        worker.companyId,
         lead.rccNumber,
         folderTitle,
         file.buffer,

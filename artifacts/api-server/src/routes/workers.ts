@@ -367,6 +367,7 @@ router.post(
 
       const driveFileName = `${kind}_${sanitizeFilename(worker.name)}_${Date.now()}_${sanitizeFilename(file.originalname)}`;
       const { driveFileId } = await uploadFileToJobFolder(
+        companyId,
         null,
         TAX_FORM_FOLDER_TITLE,
         file.buffer,

@@ -380,7 +380,7 @@ async function uploadQuotePdfToDrive(
     return;
   }
 
-  const folderId = await getJobFolderId(rccNumber, jobTitle);
+  const folderId = await getJobFolderId(estimate.companyId, rccNumber, jobTitle);
 
   // Stale rows / files exist — purge them so we re-upload the current format.
   if (existingDocs.length > 0) {
@@ -463,7 +463,7 @@ async function uploadQuotePdfToDrive(
   });
   const pdfBuffer = Buffer.from(pdfBytes.buffer, pdfBytes.byteOffset, pdfBytes.byteLength);
 
-  const { driveFileId } = await uploadFileToJobFolder(rccNumber, jobTitle, pdfBuffer, fileName, "application/pdf");
+  const { driveFileId } = await uploadFileToJobFolder(estimate.companyId, rccNumber, jobTitle, pdfBuffer, fileName, "application/pdf");
 
   await db.insert(jobDocumentsTable).values({
     jobId: job.id,
@@ -478,8 +478,8 @@ async function uploadQuotePdfToDrive(
   console.log(`[Quote PDF] Uploaded ${fileName} to Drive for job ${job.id}`);
 }
 
-async function cleanupDuplicateQuotePdfs(rccNumber: string | null, jobTitle: string, jobId: number) {
-  const folderId = await getJobFolderId(rccNumber, jobTitle);
+async function cleanupDuplicateQuotePdfs(companyId: number, rccNumber: string | null, jobTitle: string, jobId: number) {
+  const folderId = await getJobFolderId(companyId, rccNumber, jobTitle);
   const allQuotes = await listFilesInFolderByPattern(folderId, "Quote_");
   // Group by exact filename and keep most recently modified per name
   const byName = new Map<string, { id: string; modifiedTime: string }[]>();
@@ -1267,7 +1267,7 @@ router.put("/leads/:id", async (req, res) => {
           const rccNumber = existing.rccNumber ?? null;
           const driveClientId = clientId;
           postCommitHolder.fn = () => {
-            getJobFolderId(rccNumber, jobTitle).catch((err) => {
+            getJobFolderId(companyId, rccNumber, jobTitle).catch((err) => {
               console.error("Drive folder creation on schedule failed:", err);
             });
             if (driveClientId) {
@@ -2149,7 +2149,7 @@ export async function backfillDriveFolders() {
     for (const lead of scheduledLeads) {
       const jobTitle = `${lead.projectType || "Project"} - ${lead.firstName} ${lead.lastName}`;
       try {
-        await getJobFolderId(lead.rccNumber ?? null, jobTitle);
+        await getJobFolderId(lead.companyId, lead.rccNumber ?? null, jobTitle);
         foldersCreated++;
       } catch (err) {
         console.error(`[Backfill] Drive folder failed for lead ${lead.id}:`, err);
@@ -2205,7 +2205,7 @@ export async function backfillQuotePdfs() {
           .where(eq(jobsTable.clientId, clientId))
           .orderBy(desc(jobsTable.id));
         if (job) {
-          cleaned += await cleanupDuplicateQuotePdfs(lead.rccNumber ?? null, jobTitle, job.id);
+          cleaned += await cleanupDuplicateQuotePdfs(lead.companyId, lead.rccNumber ?? null, jobTitle, job.id);
         }
 
         // Then upload (idempotent — will skip if a quote PDF is already present)

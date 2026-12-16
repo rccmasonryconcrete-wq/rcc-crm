@@ -359,6 +359,7 @@ platUploadPublicRouter.post(
 
       const fileName = (file.originalname || "plat-of-survey").slice(0, 255);
       const { driveFileId } = await uploadFileToJobFolder(
+        tokenRow.companyId,
         estimate?.estimateNumber ?? null,
         job.title,
         file.buffer,

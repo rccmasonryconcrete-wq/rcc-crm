@@ -34,9 +34,12 @@ Production config belongs in the host's environment variables.
   serves both (`app.ts` serves `artifacts/masonry-crm/dist/public` when
   present; see `frontendStatic.test.ts`).
 - Database: Neon Postgres (`DATABASE_URL`).
+- File storage: `lib/s3Storage.ts` (S3/R2, on when `S3_BUCKET` is set) backs
+  both `lib/googleDrive.ts` (job files; every folder fn takes `companyId`,
+  files live under `companies/<id>/`) and `lib/objectStorage.ts`. Drive and
+  Replit object storage remain only as the legacy fallback.
 - Still Replit-only and must be replaced before they work off Replit:
-  Google Drive + Outlook + Twilio (via `@replit/connectors-sdk`),
-  Replit object storage (`lib/objectStorage.ts`), Replit AI proxy env vars.
+  Outlook + Twilio (via `@replit/connectors-sdk`), Replit AI proxy env vars.
 
 ## Subscriptions (Stripe, Dec 2026)
 - `lib/billing.ts` (rules), `routes/billing.ts` (status/checkout/portal/webhook),

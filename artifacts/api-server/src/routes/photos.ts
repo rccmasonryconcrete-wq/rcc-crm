@@ -87,7 +87,7 @@ router.get("/jobs/:jobId/photos", async (req, res) => {
     if (!job) { res.status(404).json({ error: "Job not found" }); return; }
 
     const { rccNumber, title } = await getRccNumberForJob(jobId);
-    getJobFolderId(rccNumber, title).catch(() => {});
+    getJobFolderId(companyId, rccNumber, title).catch(() => {});
     const photos = await db
       .select({
         id: jobPhotosTable.id,
@@ -158,7 +158,7 @@ router.post("/jobs/:jobId/photos/upload", upload.single("file"), async (req, res
     const ext = file.originalname.split(".").pop() || "jpg";
     const timestamp = Date.now();
     const driveFileName = `photo_${caption || "img"}_${timestamp}.${ext}`;
-    const { driveFileId } = await uploadFileToJobFolder(rccNumber, title, file.buffer, driveFileName, file.mimetype);
+    const { driveFileId } = await uploadFileToJobFolder(companyId, rccNumber, title, file.buffer, driveFileName, file.mimetype);
 
     async function cleanupDriveOnFailure() {
       try { await deleteFileFromDrive(driveFileId); } catch (cleanupErr) {

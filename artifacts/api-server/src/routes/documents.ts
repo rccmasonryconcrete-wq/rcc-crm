@@ -142,7 +142,7 @@ router.get("/jobs/:jobId/folder", async (req, res) => {
     const subPayout = resolveWorkerPayout(lead?.payout ?? null, lead?.estimatedValue ?? null, subPayoutPercent);
 
     // Pre-warm Drive folder so first upload doesn't pay create-folder cost.
-    getJobFolderId(lead?.rccNumber ?? null, job.title).catch(() => {});
+    getJobFolderId(companyId, lead?.rccNumber ?? null, job.title).catch(() => {});
 
     res.json({
       job: {
@@ -328,7 +328,7 @@ router.get("/jobs/:jobId/documents", async (req, res) => {
     if (!job) { res.status(404).json({ error: "Job not found" }); return; }
 
     const { rccNumber, title } = await getRccNumberForJob(jobId);
-    getJobFolderId(rccNumber, title).catch(() => {});
+    getJobFolderId(companyId, rccNumber, title).catch(() => {});
     const docs = await db
       .select()
       .from(jobDocumentsTable)
@@ -381,7 +381,7 @@ router.post("/jobs/:jobId/documents/upload", upload.single("file"), async (req, 
     const fileName = (parsed.fileName || file.originalname).slice(0, 255);
 
     const { rccNumber, title } = await getRccNumberForJob(jobId);
-    const { driveFileId } = await uploadFileToJobFolder(rccNumber, title, file.buffer, fileName, file.mimetype);
+    const { driveFileId } = await uploadFileToJobFolder(companyId, rccNumber, title, file.buffer, fileName, file.mimetype);
 
     const newUpdatedAt = await bumpRowUpdatedAtIfFresh(jobsTable, jobId, companyId, expectedDate);
     if (!newUpdatedAt) {
@@ -520,7 +520,7 @@ router.post("/jobs/:jobId/documents/receipt-import", upload.single("file"), asyn
     const safeCategory = validCategories.includes(expenseCategory) ? expenseCategory : "materials";
 
     const { rccNumber, title } = await getRccNumberForJob(jobId);
-    const { driveFileId } = await uploadFileToJobFolder(rccNumber, title, file.buffer, fileName, file.mimetype);
+    const { driveFileId } = await uploadFileToJobFolder(companyId, rccNumber, title, file.buffer, fileName, file.mimetype);
 
     const newUpdatedAt = await bumpRowUpdatedAtIfFresh(jobsTable, jobId, companyId, expectedDate);
     if (!newUpdatedAt) {

@@ -1,4 +1,8 @@
-import { Storage, File } from "@google-cloud/storage";
+import { Storage, File as GcsFile } from "@google-cloud/storage";
+import { s3Configured, S3StoredFile, s3PresignedUpload } from "./s3Storage";
+
+// A stored file: Google Cloud Storage on Replit, or S3/R2 once S3_BUCKET is set.
+export type File = GcsFile | S3StoredFile;
 import { Readable } from "stream";
 import { randomUUID } from "crypto";
 import {
@@ -89,6 +93,11 @@ export class ObjectStorageService {
   }
 
   async searchPublicObject(filePath: string): Promise<File | null> {
+    if (s3Configured()) {
+      const file = new S3StoredFile(`public/${filePath.replace(/^\/+/, "")}`);
+      const [exists] = await file.exists();
+      return exists ? file : null;
+    }
     for (const searchPath of this.getPublicObjectSearchPaths()) {
       const fullPath = `${searchPath}/${filePath}`;
 
@@ -110,7 +119,7 @@ export class ObjectStorageService {
     const aclPolicy = await getObjectAclPolicy(file);
     const isPublic = aclPolicy?.visibility === "public";
 
-    const nodeStream = file.createReadStream();
+    const nodeStream = (file as GcsFile).createReadStream();
     const webStream = Readable.toWeb(nodeStream) as ReadableStream;
 
     const headers: Record<string, string> = {
@@ -125,6 +134,7 @@ export class ObjectStorageService {
   }
 
   async getObjectEntityUploadURL(): Promise<string> {
+    if (s3Configured()) return (await s3PresignedUpload()).url;
     const privateObjectDir = this.getPrivateObjectDir();
     if (!privateObjectDir) {
       throw new Error(
@@ -149,6 +159,14 @@ export class ObjectStorageService {
   async getObjectEntityFile(objectPath: string): Promise<File> {
     if (!objectPath.startsWith("/objects/")) {
       throw new ObjectNotFoundError();
+    }
+    if (s3Configured()) {
+      const entityId = objectPath.slice("/objects/".length);
+      if (!entityId || entityId.includes("..")) throw new ObjectNotFoundError();
+      const file = new S3StoredFile(`objects/${entityId}`);
+      const [exists] = await file.exists();
+      if (!exists) throw new ObjectNotFoundError(`s3://${process.env.S3_BUCKET}/objects/${entityId}`);
+      return file;
     }
 
     const parts = objectPath.slice(1).split("/");
@@ -176,6 +194,14 @@ export class ObjectStorageService {
   }
 
   normalizeObjectEntityPath(rawPath: string): string {
+    if (s3Configured() && /^https?:\/\//.test(rawPath)) {
+      // Presigned S3/R2 URL → "/objects/uploads/<id>" (bucket in the path or host).
+      try {
+        const m = /\/objects\/(uploads\/[A-Za-z0-9-]+)$/.exec(new URL(rawPath).pathname);
+        if (m) return `/objects/${m[1]}`;
+      } catch { /* fall through */ }
+      return rawPath;
+    }
     if (!rawPath.startsWith("https://storage.googleapis.com/")) {
       return rawPath;
     }

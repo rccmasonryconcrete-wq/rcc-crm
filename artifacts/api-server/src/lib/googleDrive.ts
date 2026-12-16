@@ -1,4 +1,31 @@
 import { ReplitConnectors } from "@replit/connectors-sdk";
+import {
+  s3Configured,
+  companyFolder,
+  folderSegment,
+  s3Upload,
+  s3Download,
+  s3Delete,
+  s3List,
+  isS3FileId,
+  S3NotFoundError,
+} from "./s3Storage";
+
+// Job files are stored per company. When S3_BUCKET is configured (the normal
+// setup off Replit) everything goes to S3/R2 under companies/<id>/...; the
+// Google Drive code below is the legacy Replit path. On Drive, the original
+// company (LEGACY_DRIVE_COMPANY_ID, default 1) keeps its "RCC" folder tree and
+// any other company gets its own top folder.
+function legacyDriveCompanyId(): number {
+  const v = Number(process.env.LEGACY_DRIVE_COMPANY_ID);
+  return Number.isInteger(v) && v > 0 ? v : 1;
+}
+function driveRootName(companyId: number): string {
+  return companyId === legacyDriveCompanyId() ? "RCC" : `CRM Company ${companyId}`;
+}
+function isS3Folder(folderId: string): boolean {
+  return folderId.startsWith("companies/");
+}
 
 const connectors = new ReplitConnectors();
 
@@ -67,7 +94,7 @@ export class DriveFolderNotFoundError extends Error {
 }
 
 const jobFolderCache = new TtlLruCache<string, string>(JOB_FOLDER_CACHE_MAX_SIZE, FOLDER_CACHE_TTL_MS);
-const rccRootFolderCache = new TtlLruCache<"root", string>(1, FOLDER_CACHE_TTL_MS);
+const rccRootFolderCache = new TtlLruCache<string, string>(200, FOLDER_CACHE_TTL_MS);
 
 // The connectors proxy sits behind bot protection (Cloudflare). Server-side
 // upload POSTs from deployments occasionally get intercepted with an HTML
@@ -190,45 +217,51 @@ export interface FolderLookupOptions {
   forceRefresh?: boolean;
 }
 
-export function invalidateRccRootFolderId(): void {
-  rccRootFolderCache.delete("root");
+export function invalidateRccRootFolderId(companyId?: number): void {
+  if (companyId == null) rccRootFolderCache.clear();
+  else rccRootFolderCache.delete(String(companyId));
 }
 
-export function invalidateJobFolderCache(rccNumber: string | null, jobTitle: string): void {
-  const cacheKey = rccNumber ?? jobTitle;
-  jobFolderCache.delete(cacheKey);
+export function invalidateJobFolderCache(companyId: number, rccNumber: string | null, jobTitle: string): void {
+  jobFolderCache.delete(`${companyId}:${rccNumber ?? jobTitle}`);
 }
 
-export async function getRccRootFolderId(options?: FolderLookupOptions): Promise<string> {
+// The company's top-level folder (general receipts etc. go here).
+export async function getRccRootFolderId(companyId: number, options?: FolderLookupOptions): Promise<string> {
+  if (s3Configured()) return companyFolder(companyId, "general");
+  const key = String(companyId);
   if (!options?.forceRefresh) {
-    const cached = rccRootFolderCache.get("root");
+    const cached = rccRootFolderCache.get(key);
     if (cached) return cached;
   } else {
-    rccRootFolderCache.delete("root");
+    rccRootFolderCache.delete(key);
   }
+  const rootName = driveRootName(companyId);
   let id: string;
   try {
-    id = await findOrCreateFolder("RCC");
+    id = await findOrCreateFolder(rootName);
   } catch (err) {
     // Symmetric retry: if Drive somehow signals the cached/looked-up root is
     // gone, drop any cached state and re-resolve once before giving up.
     if (err instanceof DriveFolderNotFoundError) {
-      rccRootFolderCache.delete("root");
-      id = await findOrCreateFolder("RCC");
+      rccRootFolderCache.delete(key);
+      id = await findOrCreateFolder(rootName);
     } else {
       throw err;
     }
   }
-  rccRootFolderCache.set("root", id);
+  rccRootFolderCache.set(key, id);
   return id;
 }
 
 export async function getJobFolderId(
+  companyId: number,
   rccNumber: string | null,
   jobTitle: string,
   options?: FolderLookupOptions,
 ): Promise<string> {
-  const cacheKey = rccNumber ?? jobTitle;
+  if (s3Configured()) return companyFolder(companyId, "jobs", folderSegment(rccNumber ?? jobTitle));
+  const cacheKey = `${companyId}:${rccNumber ?? jobTitle}`;
   if (!options?.forceRefresh) {
     const cached = jobFolderCache.get(cacheKey);
     if (cached) return cached;
@@ -237,15 +270,15 @@ export async function getJobFolderId(
   }
   const folderName = rccNumber ? `RCC# ${rccNumber}` : jobTitle.slice(0, 100);
 
-  let rootId = await getRccRootFolderId(options);
+  let rootId = await getRccRootFolderId(companyId, options);
   let folderId: string;
   try {
     folderId = await findOrCreateFolder(folderName, rootId);
   } catch (err) {
     if (err instanceof DriveFolderNotFoundError && err.folderId === rootId) {
       // Root folder id is stale; invalidate and re-resolve, then retry once.
-      invalidateRccRootFolderId();
-      rootId = await getRccRootFolderId({ forceRefresh: true });
+      invalidateRccRootFolderId(companyId);
+      rootId = await getRccRootFolderId(companyId, { forceRefresh: true });
       folderId = await findOrCreateFolder(folderName, rootId);
     } else {
       throw err;
@@ -255,20 +288,22 @@ export async function getJobFolderId(
   return folderId;
 }
 
-const payrollFolderCache = new TtlLruCache<"payroll", string>(1, FOLDER_CACHE_TTL_MS);
+const payrollFolderCache = new TtlLruCache<string, string>(200, FOLDER_CACHE_TTL_MS);
 
-export function invalidatePayrollFolderId(): void {
-  payrollFolderCache.delete("payroll");
+export function invalidatePayrollFolderId(companyId: number): void {
+  payrollFolderCache.delete(String(companyId));
 }
 
-export async function getPayrollFolderId(options?: FolderLookupOptions): Promise<string> {
+export async function getPayrollFolderId(companyId: number, options?: FolderLookupOptions): Promise<string> {
+  if (s3Configured()) return companyFolder(companyId, "payroll");
+  const key = String(companyId);
   if (!options?.forceRefresh) {
-    const cached = payrollFolderCache.get("payroll");
+    const cached = payrollFolderCache.get(key);
     if (cached) return cached;
   } else {
-    payrollFolderCache.delete("payroll");
+    payrollFolderCache.delete(key);
   }
-  let rootId = await getRccRootFolderId(options);
+  let rootId = await getRccRootFolderId(companyId, options);
   let folderId: string;
   try {
     folderId = await findOrCreateFolder("Payroll", rootId);
@@ -276,32 +311,33 @@ export async function getPayrollFolderId(options?: FolderLookupOptions): Promise
     if (err instanceof DriveFolderNotFoundError && err.folderId === rootId) {
       // Root went stale — its child cache is also stale by definition.
       // Drop both before re-resolving (mirrors the job-folder resolver).
-      invalidateRccRootFolderId();
-      invalidatePayrollFolderId();
-      rootId = await getRccRootFolderId({ forceRefresh: true });
+      invalidateRccRootFolderId(companyId);
+      invalidatePayrollFolderId(companyId);
+      rootId = await getRccRootFolderId(companyId, { forceRefresh: true });
       folderId = await findOrCreateFolder("Payroll", rootId);
     } else {
       throw err;
     }
   }
-  payrollFolderCache.set("payroll", folderId);
+  payrollFolderCache.set(key, folderId);
   return folderId;
 }
 
 export async function uploadFileToPayrollFolder(
+  companyId: number,
   buffer: Buffer,
   fileName: string,
   mimeType: string,
 ): Promise<{ driveFileId: string; webViewLink: string }> {
-  const folderId = await getPayrollFolderId();
+  const folderId = await getPayrollFolderId(companyId);
   try {
     return await uploadFileToDrive(buffer, fileName, mimeType, folderId);
   } catch (err) {
     if (!(err instanceof DriveFolderNotFoundError) || err.folderId !== folderId) {
       throw err;
     }
-    invalidatePayrollFolderId();
-    const freshFolderId = await getPayrollFolderId({ forceRefresh: true });
+    invalidatePayrollFolderId(companyId);
+    const freshFolderId = await getPayrollFolderId(companyId, { forceRefresh: true });
     return await uploadFileToDrive(buffer, fileName, mimeType, freshFolderId);
   }
 }
@@ -434,6 +470,7 @@ export async function uploadFileToDrive(
   mimeType: string,
   parentFolderId: string,
 ): Promise<{ driveFileId: string; webViewLink: string }> {
+  if (isS3Folder(parentFolderId)) return s3Upload(parentFolderId, buffer, fileName, mimeType);
   if (buffer.length > MULTIPART_SIZE_LIMIT) {
     return uploadResumable(buffer, fileName, mimeType, parentFolderId);
   }
@@ -450,6 +487,7 @@ export class DriveApiError extends Error {
 }
 
 export function isDriveNotFoundError(err: unknown): boolean {
+  if (err instanceof S3NotFoundError) return true;
   return err instanceof DriveApiError && (err.status === 404 || err.status === 410);
 }
 
@@ -462,13 +500,14 @@ export function isDriveNotFoundError(err: unknown): boolean {
  * `findOrCreateFolder` rather than failing every subsequent upload.
  */
 export async function uploadFileToJobFolder(
+  companyId: number,
   rccNumber: string | null,
   jobTitle: string,
   buffer: Buffer,
   fileName: string,
   mimeType: string,
 ): Promise<{ driveFileId: string; webViewLink: string }> {
-  const folderId = await getJobFolderId(rccNumber, jobTitle);
+  const folderId = await getJobFolderId(companyId, rccNumber, jobTitle);
   try {
     return await uploadFileToDrive(buffer, fileName, mimeType, folderId);
   } catch (err) {
@@ -478,14 +517,15 @@ export async function uploadFileToJobFolder(
     // The cached job folder id is stale. Invalidate it (and the root, in case
     // the whole tree was wiped), re-resolve, and retry once. A second failure
     // surfaces as a real error to the caller.
-    invalidateJobFolderCache(rccNumber, jobTitle);
-    const freshFolderId = await getJobFolderId(rccNumber, jobTitle, { forceRefresh: true });
+    invalidateJobFolderCache(companyId, rccNumber, jobTitle);
+    const freshFolderId = await getJobFolderId(companyId, rccNumber, jobTitle, { forceRefresh: true });
     return await uploadFileToDrive(buffer, fileName, mimeType, freshFolderId);
   }
 }
 
 
 export async function downloadFileFromDrive(driveFileId: string): Promise<{ stream: ReadableStream<Uint8Array>; mimeType: string; size: string }> {
+  if (isS3FileId(driveFileId)) return s3Download(driveFileId);
   const metaRes = await driveProxy(`/drive/v3/files/${driveFileId}?fields=mimeType,size`);
   if (!metaRes.ok) {
     throw new DriveApiError(metaRes.status, `Drive metadata fetch failed (${metaRes.status})`);
@@ -507,6 +547,7 @@ export async function downloadFileFromDrive(driveFileId: string): Promise<{ stre
 }
 
 export async function deleteFileFromDrive(driveFileId: string): Promise<void> {
+  if (isS3FileId(driveFileId)) return s3Delete(driveFileId);
   await driveProxy(`/drive/v3/files/${driveFileId}`, { method: "DELETE" });
 }
 
@@ -520,6 +561,11 @@ export async function findFileInFolder(
   fileName: string,
   parentFolderId: string,
 ): Promise<DriveFileInfo | null> {
+  if (isS3Folder(parentFolderId)) {
+    const files = (await s3List(parentFolderId)).filter((f) => f.name === fileName);
+    files.sort((a, b) => b.modifiedTime.localeCompare(a.modifiedTime));
+    return files[0] ?? null;
+  }
   const escaped = fileName.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
   const q = `name='${escaped}' and '${parentFolderId}' in parents and trashed=false`;
   const res = await driveProxy(
@@ -534,6 +580,9 @@ export async function listFilesInFolderByPattern(
   parentFolderId: string,
   namePrefix: string,
 ): Promise<DriveFileInfo[]> {
+  if (isS3Folder(parentFolderId)) {
+    return (await s3List(parentFolderId)).filter((f) => f.name.includes(namePrefix));
+  }
   const escaped = namePrefix.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
   const q = `name contains '${escaped}' and '${parentFolderId}' in parents and trashed=false`;
   const res = await driveProxy(
@@ -547,38 +596,42 @@ export async function listFilesInFolderByPattern(
 // Marketing campaign archive folder ("RCC Marketing Campaigns", top-level —
 // the spec names the folder with the RCC prefix, so it is not nested under
 // the RCC job root). Mirrors the payroll-folder stale-cache retry pattern.
-const marketingFolderCache = new TtlLruCache<"marketing", string>(1, FOLDER_CACHE_TTL_MS);
+const marketingFolderCache = new TtlLruCache<string, string>(200, FOLDER_CACHE_TTL_MS);
 
-export function invalidateMarketingFolderId(): void {
-  marketingFolderCache.delete("marketing");
+export function invalidateMarketingFolderId(companyId: number): void {
+  marketingFolderCache.delete(String(companyId));
 }
 
-export async function getMarketingFolderId(options?: FolderLookupOptions): Promise<string> {
+export async function getMarketingFolderId(companyId: number, options?: FolderLookupOptions): Promise<string> {
+  if (s3Configured()) return companyFolder(companyId, "marketing");
+  const key = String(companyId);
   if (!options?.forceRefresh) {
-    const cached = marketingFolderCache.get("marketing");
+    const cached = marketingFolderCache.get(key);
     if (cached) return cached;
   } else {
-    marketingFolderCache.delete("marketing");
+    marketingFolderCache.delete(key);
   }
-  const folderId = await findOrCreateFolder("RCC Marketing Campaigns");
-  marketingFolderCache.set("marketing", folderId);
+  const name = companyId === legacyDriveCompanyId() ? "RCC Marketing Campaigns" : `CRM Company ${companyId} Marketing`;
+  const folderId = await findOrCreateFolder(name);
+  marketingFolderCache.set(key, folderId);
   return folderId;
 }
 
 export async function uploadFileToMarketingFolder(
+  companyId: number,
   buffer: Buffer,
   fileName: string,
   mimeType: string,
 ): Promise<{ driveFileId: string; webViewLink: string }> {
-  const folderId = await getMarketingFolderId();
+  const folderId = await getMarketingFolderId(companyId);
   try {
     return await uploadFileToDrive(buffer, fileName, mimeType, folderId);
   } catch (err) {
     if (!(err instanceof DriveFolderNotFoundError) || err.folderId !== folderId) {
       throw err;
     }
-    invalidateMarketingFolderId();
-    const freshFolderId = await getMarketingFolderId({ forceRefresh: true });
+    invalidateMarketingFolderId(companyId);
+    const freshFolderId = await getMarketingFolderId(companyId, { forceRefresh: true });
     return await uploadFileToDrive(buffer, fileName, mimeType, freshFolderId);
   }
 }

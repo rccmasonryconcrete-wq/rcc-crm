@@ -142,9 +142,9 @@ describe("uploadFileToJobFolder retry on stale folder id", () => {
   beforeEach(() => {
     proxyMock.mockReset();
     // Each test starts with empty caches so behaviour is deterministic.
-    invalidateJobFolderCache(null, "Job-Title");
-    invalidateJobFolderCache("RCC-1", "Job-Title");
-    invalidateJobFolderCache("RCC-1", "anything");
+    invalidateJobFolderCache(1, null, "Job-Title");
+    invalidateJobFolderCache(1, "RCC-1", "Job-Title");
+    invalidateJobFolderCache(1, "RCC-1", "anything");
     invalidateRccRootFolderId();
   });
 
@@ -160,7 +160,7 @@ describe("uploadFileToJobFolder retry on stale folder id", () => {
       throw new Error(`Unexpected proxy call: ${path}`);
     });
 
-    const result = await uploadFileToJobFolder("1", "Job-Title", Buffer.from("hello"), "f.txt", "text/plain");
+    const result = await uploadFileToJobFolder(1, "1", "Job-Title", Buffer.from("hello"), "f.txt", "text/plain");
 
     expect(result).toEqual({ driveFileId: "drive-file-id", webViewLink: "https://link" });
     // 1 search for "RCC", 1 search for "RCC# 1", 1 upload = 3 calls.
@@ -176,7 +176,7 @@ describe("uploadFileToJobFolder retry on stale folder id", () => {
       // Lookup for "RCC# 2" returns the stale folder id.
       return jsonResponse({ files: [{ id: "stale-folder", name: "RCC# 2" }] });
     });
-    await getJobFolderId("2", "Job-Title");
+    await getJobFolderId(1, "2", "Job-Title");
     proxyMock.mockReset();
 
     let uploadCalls = 0;
@@ -205,7 +205,7 @@ describe("uploadFileToJobFolder retry on stale folder id", () => {
       throw new Error(`Unexpected proxy call: ${path}`);
     });
 
-    const result = await uploadFileToJobFolder("2", "Job-Title", Buffer.from("data"), "f.txt", "text/plain");
+    const result = await uploadFileToJobFolder(1, "2", "Job-Title", Buffer.from("data"), "f.txt", "text/plain");
 
     expect(result.driveFileId).toBe("uploaded-id");
     expect(uploadCalls).toBe(2);
@@ -219,7 +219,7 @@ describe("uploadFileToJobFolder retry on stale folder id", () => {
       }
       return jsonResponse({ files: [{ id: "stale-folder", name: "RCC# 3" }] });
     });
-    await getJobFolderId("3", "Job-Title");
+    await getJobFolderId(1, "3", "Job-Title");
     proxyMock.mockReset();
 
     let uploadCalls = 0;
@@ -244,7 +244,7 @@ describe("uploadFileToJobFolder retry on stale folder id", () => {
     });
 
     await expect(
-      uploadFileToJobFolder("3", "Job-Title", Buffer.from("data"), "f.txt", "text/plain"),
+      uploadFileToJobFolder(1, "3", "Job-Title", Buffer.from("data"), "f.txt", "text/plain"),
     ).rejects.toBeInstanceOf(DriveFolderNotFoundError);
     expect(uploadCalls).toBe(2);
   });
@@ -257,7 +257,7 @@ describe("uploadFileToJobFolder retry on stale folder id", () => {
       }
       return jsonResponse({ files: [{ id: "gone-folder", name: "RCC# 6" }] });
     });
-    await getJobFolderId("6", "Job-Title");
+    await getJobFolderId(1, "6", "Job-Title");
     proxyMock.mockReset();
 
     let uploadCalls = 0;
@@ -282,7 +282,7 @@ describe("uploadFileToJobFolder retry on stale folder id", () => {
       throw new Error(`Unexpected proxy call: ${path}`);
     });
 
-    const result = await uploadFileToJobFolder("6", "Job-Title", Buffer.from("data"), "f.txt", "text/plain");
+    const result = await uploadFileToJobFolder(1, "6", "Job-Title", Buffer.from("data"), "f.txt", "text/plain");
     expect(result.driveFileId).toBe("uploaded-id-410");
     expect(uploadCalls).toBe(2);
   });
@@ -302,11 +302,11 @@ describe("uploadFileToJobFolder retry on stale folder id", () => {
     });
 
     await expect(
-      uploadFileToJobFolder("4", "Job-Title", Buffer.from("data"), "f.txt", "text/plain"),
+      uploadFileToJobFolder(1, "4", "Job-Title", Buffer.from("data"), "f.txt", "text/plain"),
     ).rejects.toThrow(/Google Drive upload failed/);
     // Should NOT be a DriveFolderNotFoundError.
     await expect(
-      uploadFileToJobFolder("4", "Job-Title", Buffer.from("data"), "f.txt", "text/plain"),
+      uploadFileToJobFolder(1, "4", "Job-Title", Buffer.from("data"), "f.txt", "text/plain"),
     ).rejects.not.toBeInstanceOf(DriveFolderNotFoundError);
   });
 });
@@ -315,7 +315,7 @@ describe("getJobFolderId stale-root retry", () => {
   beforeEach(() => {
     proxyMock.mockReset();
     invalidateRccRootFolderId();
-    invalidateJobFolderCache("5", "Job-Title");
+    invalidateJobFolderCache(1, "5", "Job-Title");
   });
 
   it("invalidates the cached root and retries when findOrCreateFolder reports the parent is gone", async () => {
@@ -343,7 +343,7 @@ describe("getJobFolderId stale-root retry", () => {
       throw new Error(`Unexpected proxy call: ${path}`);
     });
 
-    const id = await getJobFolderId("5", "Job-Title");
+    const id = await getJobFolderId(1, "5", "Job-Title");
     expect(id).toBe("child-folder");
     expect(rootSearches).toBe(2);
     expect(childSearches).toBe(2);

@@ -252,6 +252,7 @@ describe("marketing routes", () => {
     );
 
     expect(uploadFileToMarketingFolder).toHaveBeenCalledWith(
+      42,
       expect.anything(),
       "Marketing Campaign 3 - 2026-07-22.pdf",
       "application/pdf",

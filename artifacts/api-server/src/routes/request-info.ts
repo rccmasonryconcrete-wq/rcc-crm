@@ -304,6 +304,7 @@ requestInfoPublicRouter.post("/request-info/:token/submit", uploadPhotosWithFrie
         const folderTitle = `${projectType || "Project"} - ${firstName} ${lastName}`;
         for (const photo of photos) {
           const { driveFileId } = await uploadFileToJobFolder(
+            claimed[0].companyId,
             null,
             folderTitle,
             photo.buffer,

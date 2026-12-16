@@ -160,6 +160,7 @@ intakePublicRouter.post("/intake/:companyId/submit", uploadPhotosWithFriendlyErr
         const folderTitle = `${projectType || "Project"} - ${displayName}`;
         for (const photo of photos) {
           const { driveFileId } = await uploadFileToJobFolder(
+            companyId,
             null,
             folderTitle,
             photo.buffer,

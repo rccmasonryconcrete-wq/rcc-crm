@@ -301,6 +301,7 @@ describe("POST /plat-upload/:token/upload (public plat upload)", () => {
 
     // Drive upload targeted the job's folder via the quote's rcc number.
     expect(uploadFileToJobFolder).toHaveBeenCalledWith(
+      42,
       "RCC 7001",
       "Patio job",
       expect.any(Buffer),

@@ -591,7 +591,7 @@ router.post("/invoices/:id/send", async (req, res) => {
     const docNotes = `${PDF_VERSION_TAG} Auto-generated invoice PDF for ${invoice.invoiceNumber}`;
 
     // Always upload to Drive — fall back to a client-named folder if no job row exists.
-    const folderId = await getJobFolderId(rccNumber, folderTitle);
+    const folderId = await getJobFolderId(companyId, rccNumber, folderTitle);
     let driveFileId: string | undefined;
 
     if (job) {
@@ -618,7 +618,7 @@ router.post("/invoices/:id/send", async (req, res) => {
       catch (err) { console.warn(`[Invoice PDF] Could not delete orphan Drive file ${orphan.id}:`, err); }
     }
 
-    const uploaded = await uploadFileToJobFolder(rccNumber, folderTitle, pdfBuffer, fileName, "application/pdf");
+    const uploaded = await uploadFileToJobFolder(companyId, rccNumber, folderTitle, pdfBuffer, fileName, "application/pdf");
     driveFileId = uploaded.driveFileId;
 
     if (job) {
@@ -723,7 +723,7 @@ router.post("/invoices/:id/attachments/upload", upload.single("file"), async (re
       }
     }
 
-    const { driveFileId } = await uploadFileToJobFolder(rccNumber, folderTitle, file.buffer, fileName, file.mimetype);
+    const { driveFileId } = await uploadFileToJobFolder(companyId, rccNumber, folderTitle, file.buffer, fileName, file.mimetype);
 
     const existing = (invoice.attachments as InvoiceAttachment[]) || [];
     const next: InvoiceAttachment[] = [

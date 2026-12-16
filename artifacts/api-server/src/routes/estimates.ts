@@ -680,7 +680,7 @@ router.post("/estimates/:id/photos/upload", photoUpload.array("photos", 10), asy
     for (let inputIndex = 0; inputIndex < files.length; inputIndex += 1) {
       const file = files[inputIndex];
       try {
-        const { driveFileId } = await uploadFileToJobFolder(folderRccNumber, folderTitle, file.buffer, file.originalname, file.mimetype);
+        const { driveFileId } = await uploadFileToJobFolder(companyId, folderRccNumber, folderTitle, file.buffer, file.originalname, file.mimetype);
         added.push({
           driveFileId,
           fileName: file.originalname,

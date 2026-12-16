@@ -1,4 +1,12 @@
-import { File } from "@google-cloud/storage";
+// The slice of a stored file this module needs: works for both a Google
+// Cloud Storage File and an S3StoredFile (lib/s3Storage.ts).
+type File = {
+  name: string;
+  exists(): Promise<[boolean]>;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  getMetadata(): Promise<[any, ...unknown[]]>;
+  setMetadata(meta: { metadata: Record<string, string> }): Promise<unknown>;
+};
 
 const ACL_POLICY_METADATA_KEY = "custom:aclPolicy";
 

@@ -244,7 +244,7 @@ router.post("/jobs/:jobId/expenses", upload.single("file"), async (req, res) => 
     if (file) {
       const { rccNumber, title } = await getRccNumberForJob(jobId);
       const driveFileName = `receipt_${Date.now()}.${file.originalname.split(".").pop() || "jpg"}`;
-      const uploaded = await uploadFileToJobFolder(rccNumber, title, file.buffer, driveFileName, file.mimetype);
+      const uploaded = await uploadFileToJobFolder(companyId, rccNumber, title, file.buffer, driveFileName, file.mimetype);
       uploadedDriveFileId = uploaded.driveFileId;
     }
     const effectiveDriveFileId = uploadedDriveFileId ?? callerDriveFileId;
@@ -403,7 +403,7 @@ router.post("/expenses/general", upload.single("file"), async (req, res) => {
     // General expenses have no job folder — park any receipt in the RCC root.
     let uploadedDriveFileId: string | null = null;
     if (file) {
-      const rootFolderId = await getRccRootFolderId();
+      const rootFolderId = await getRccRootFolderId(companyId);
       const driveFileName = `general_receipt_${Date.now()}.${file.originalname.split(".").pop() || "jpg"}`;
       const uploaded = await uploadFileToDrive(file.buffer, driveFileName, file.mimetype, rootFolderId);
       uploadedDriveFileId = uploaded.driveFileId;

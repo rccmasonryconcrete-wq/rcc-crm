@@ -46,3 +46,16 @@ services:
         value: "1900"              # $19/month (ignored if STRIPE_PRICE_ID is set)
       - key: BILLING_EXEMPT_COMPANY_IDS  # your own companies, never charged (e.g. "1")
         value: "1"
+      # ---- File storage (S3-compatible: Cloudflare R2 recommended) ----
+      # Photos, documents, PDFs, logos and contracts. Each company's files
+      # live under companies/<id>/ in the bucket.
+      - key: S3_BUCKET
+        sync: false
+      - key: S3_ENDPOINT           # R2: https://<account-id>.r2.cloudflarestorage.com
+        sync: false
+      - key: S3_REGION
+        value: auto
+      - key: S3_ACCESS_KEY_ID
+        sync: false
+      - key: S3_SECRET_ACCESS_KEY
+        sync: false

@@ -344,7 +344,7 @@ async function persistRun(opts: {
   let driveFileId: string;
   let driveWebViewLink: string | null;
   try {
-    const uploaded = await uploadFileToPayrollFolder(pdfBuf, fileName, "application/pdf");
+    const uploaded = await uploadFileToPayrollFolder(opts.companyId, pdfBuf, fileName, "application/pdf");
     driveFileId = uploaded.driveFileId;
     driveWebViewLink = uploaded.webViewLink || null;
   } catch (err) {
@@ -1005,7 +1005,7 @@ router.post("/payroll/drafts/:id/publish", async (req, res) => {
     let driveFileId: string;
     let driveWebViewLink: string | null;
     try {
-      const uploaded = await uploadFileToPayrollFolder(pdfBuf, fileName, "application/pdf");
+      const uploaded = await uploadFileToPayrollFolder(companyId, pdfBuf, fileName, "application/pdf");
       driveFileId = uploaded.driveFileId;
       driveWebViewLink = uploaded.webViewLink || null;
     } catch (err) {
