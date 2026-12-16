@@ -13,7 +13,13 @@ import {
   ShieldCheck,
   CheckCircle2,
   Menu,
-  X
+  X,
+  Users,
+  Smartphone,
+  ClipboardList,
+  Globe,
+  Receipt,
+  XCircle
 } from "lucide-react";
 import { useState } from "react";
 import { HeroWorkflowDiagram } from "../components/landing/HeroWorkflowDiagram";
@@ -59,35 +65,95 @@ export default function Landing() {
   const features = [
     {
       icon: Calculator,
-      title: "AI Trade Calculators",
-      description: "Built-in estimators for tuck-pointing, block, brick, concrete, and veneer. We calculate the mortar bags and crew-days so you don't have to guess."
+      title: "Trade Calculators & AI Estimates",
+      description: "Built-in estimators for tuck-pointing, block, brick, concrete, and veneer. Mortar bags, materials, and crew-days are figured for you, so every quote starts from real numbers."
     },
     {
       icon: FileSignature,
       title: "E-Signature Quotes",
-      description: "Send professional quotes via text or email. Clients can sign straight from their phones, automatically moving the lead into your active pipeline."
+      description: "Send professional quotes by text or email. Clients sign right on their phone, and the job moves into your pipeline automatically."
     },
     {
       icon: CheckSquare,
       title: "Ready-to-Proceed Pipeline",
-      description: "Checklists and urgency timers ensure no signed job goes stale. Instantly know what's blocking a start date and keep jobs moving."
+      description: "Checklists and urgency timers make sure no signed job goes stale. See at a glance what's holding up a start date."
     },
     {
       icon: CalendarDays,
-      title: "Drag-and-Drop Scheduling",
-      description: "A job calendar built for the trades. Easily assign crews, shift dates for weather delays, and keep the whole team synced in real-time."
+      title: "Crew Scheduling",
+      description: "A job calendar built for the trades. Assign crews, push dates for weather, and keep everyone on the same page."
     },
     {
       icon: Wallet,
-      title: "Automated Financials",
-      description: "Trigger automatic deposit requests when jobs are signed, and generate final invoices the moment the job is marked complete."
+      title: "Deposits & Invoices",
+      description: "Deposit requests go out when a job is signed, and the final invoice is ready the moment the job is marked complete."
     },
     {
       icon: LineChart,
       title: "Payroll, Bookkeeping & P&L",
-      description: "Track exact profitability on every job. Built-in payroll and P&L reports mean you always know your numbers without opening spreadsheets."
+      description: "Know exactly what every job made. Payroll, job expenses, overhead, and profit-and-loss reports are built in."
+    },
+    {
+      icon: Smartphone,
+      title: "Crew App in English & Spanish",
+      description: "Workers clock in, see their jobs, upload jobsite photos, and scan receipts from their phone, in the language they're most comfortable with."
+    },
+    {
+      icon: Globe,
+      title: "Customer Portal & Online Lead Form",
+      description: "Put a request form on your website so new leads land straight in the CRM, and give every customer a portal to see their quote, sign, and pay."
+    },
+    {
+      icon: Users,
+      title: "Whole Team, One Price",
+      description: "Office staff, project managers, foremen, and crew all get their own login. No per-user fees, ever."
     }
   ];
+
+  const steps = [
+    {
+      icon: ClipboardList,
+      title: "Capture the lead",
+      description: "Calls, website requests, and referrals all land in one list, so nobody falls through the cracks."
+    },
+    {
+      icon: Calculator,
+      title: "Measure & quote on site",
+      description: "Punch in the measurements, let the calculator price it, and send a branded quote before you leave the driveway."
+    },
+    {
+      icon: CalendarDays,
+      title: "Get it signed & scheduled",
+      description: "The customer signs on their phone, the deposit request goes out, and the job drops onto your crew calendar."
+    },
+    {
+      icon: Receipt,
+      title: "Finish, invoice & get paid",
+      description: "Crews log hours and photos from the field. Mark it complete and the invoice, payroll, and job profit are done."
+    }
+  ];
+
+  const painPoints = [
+    "Quotes written on a notepad or in a spreadsheet",
+    "Signed jobs sitting for weeks because nobody followed up",
+    "Timesheets texted in as photos at the end of the week",
+    "No idea which jobs actually made money until tax time",
+    "Paying for software per user, plus extra for a crew app"
+  ];
+
+  const included = [
+    "Unlimited users: office, PMs, foremen & crew",
+    "Unlimited leads, quotes, jobs & invoices",
+    "Masonry & concrete trade calculators",
+    "E-signatures by text or email",
+    "Crew scheduling calendar",
+    "Bilingual English/Spanish crew app",
+    "Timesheets & payroll",
+    "Bookkeeping & job P&L reports",
+    "Customer portal & website lead form",
+    "Your logo on every quote and invoice"
+  ];
+
 
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col font-sans overflow-x-hidden selection:bg-primary/20 selection:text-primary">
@@ -106,9 +172,14 @@ export default function Landing() {
         
         <div className="hidden md:flex items-center gap-8 font-medium">
           <a href="#features" className="text-muted-foreground hover:text-foreground transition-colors">Features</a>
-          <a href="#platform" className="text-muted-foreground hover:text-foreground transition-colors">Platform</a>
-          <Link href="/login" className="bg-foreground text-background hover:bg-foreground/90 px-5 py-2.5 rounded-md font-semibold transition-colors shadow-sm" data-testid="link-login">
+          <a href="#how-it-works" className="text-muted-foreground hover:text-foreground transition-colors">How it works</a>
+          <a href="#pricing" className="text-muted-foreground hover:text-foreground transition-colors">Pricing</a>
+          <a href="#faq" className="text-muted-foreground hover:text-foreground transition-colors">FAQ</a>
+          <Link href="/login" className="text-foreground hover:text-primary font-semibold transition-colors" data-testid="link-login">
             Log in
+          </Link>
+          <Link href="/signup" className="bg-primary text-primary-foreground hover:bg-primary/90 px-5 py-2.5 rounded-md font-semibold transition-colors shadow-sm" data-testid="link-signup">
+            Start free trial
           </Link>
         </div>
 
@@ -125,7 +196,12 @@ export default function Landing() {
       {mobileMenuOpen && (
         <div className="md:hidden fixed top-[73px] left-0 w-full bg-background border-b border-border z-40 px-6 py-4 flex flex-col gap-4 shadow-elevated">
           <a href="#features" className="text-foreground font-medium py-2" onClick={() => setMobileMenuOpen(false)}>Features</a>
-          <a href="#platform" className="text-foreground font-medium py-2" onClick={() => setMobileMenuOpen(false)}>Platform</a>
+          <a href="#how-it-works" className="text-foreground font-medium py-2" onClick={() => setMobileMenuOpen(false)}>How it works</a>
+          <a href="#pricing" className="text-foreground font-medium py-2" onClick={() => setMobileMenuOpen(false)}>Pricing</a>
+          <a href="#faq" className="text-foreground font-medium py-2" onClick={() => setMobileMenuOpen(false)}>FAQ</a>
+          <Link href="/signup" className="bg-primary text-primary-foreground text-center py-3 rounded-md font-semibold" onClick={() => setMobileMenuOpen(false)}>
+            Start free trial
+          </Link>
           <Link href="/login" className="bg-foreground text-background text-center py-3 rounded-md font-semibold" onClick={() => setMobileMenuOpen(false)}>
             Log in
           </Link>
@@ -153,14 +229,22 @@ export default function Landing() {
 
             <FadeIn delay={0.2}>
               <div className="flex flex-col sm:flex-row gap-4">
-                <Link href="/login" className="bg-primary text-primary-foreground hover:bg-primary/90 px-8 py-4 rounded-md font-semibold text-lg flex items-center justify-center gap-2 transition-transform hover:-translate-y-0.5 shadow-md">
-                  Get Started
+                <Link href="/signup" className="bg-primary text-primary-foreground hover:bg-primary/90 px-8 py-4 rounded-md font-semibold text-lg flex items-center justify-center gap-2 transition-transform hover:-translate-y-0.5 shadow-md">
+                  Start 14-day free trial
                   <ArrowRight className="w-5 h-5" />
                 </Link>
-                <a href="#features" className="bg-secondary text-secondary-foreground hover:bg-secondary/80 px-8 py-4 rounded-md font-semibold text-lg flex items-center justify-center transition-colors border border-border">
-                  See Features
+                <a href="#pricing" className="bg-secondary text-secondary-foreground hover:bg-secondary/80 px-8 py-4 rounded-md font-semibold text-lg flex items-center justify-center transition-colors border border-border">
+                  See pricing
                 </a>
               </div>
+              <ul className="flex flex-wrap gap-x-6 gap-y-2 pt-2 text-sm text-muted-foreground">
+                {["$19/month, whole team", "No per-user fees", "English & Spanish", "Cancel anytime"].map((item) => (
+                  <li key={item} className="flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4 text-primary" />
+                    {item}
+                  </li>
+                ))}
+              </ul>
             </FadeIn>
           </div>
 
@@ -210,6 +294,57 @@ export default function Landing() {
                 </div>
               </div>
             </FadeIn>
+          </div>
+        </section>
+
+        {/* PROBLEM / SOUND FAMILIAR */}
+        <section className="py-24 px-6 md:px-12 max-w-6xl mx-auto grid lg:grid-cols-2 gap-12 items-center">
+          <FadeIn>
+            <h2 className="text-3xl md:text-5xl font-bold mb-6 text-foreground">Sound familiar?</h2>
+            <p className="text-lg md:text-xl text-muted-foreground leading-relaxed">
+              Most masonry and concrete outfits run on notepads, group texts, and a spreadsheet somebody built years ago. It works, until a signed job slips, a timesheet goes missing, or you find out a job lost money after it's done.
+            </p>
+            <p className="text-lg md:text-xl text-foreground font-semibold leading-relaxed mt-6">
+              RCC CRM was built by a working masonry and concrete contractor to fix exactly that.
+            </p>
+          </FadeIn>
+          <FadeIn delay={0.1}>
+            <ul className="space-y-4 bg-card border border-border rounded-2xl p-8 shadow-sm">
+              {painPoints.map((item) => (
+                <li key={item} className="flex items-start gap-3">
+                  <XCircle className="w-6 h-6 text-red-500 shrink-0 mt-0.5" />
+                  <span className="text-foreground text-lg">{item}</span>
+                </li>
+              ))}
+            </ul>
+          </FadeIn>
+        </section>
+
+        {/* HOW IT WORKS */}
+        <section id="how-it-works" className="py-24 px-6 md:px-12 bg-secondary/30 border-y border-border">
+          <div className="max-w-7xl mx-auto">
+            <div className="text-center max-w-3xl mx-auto mb-16">
+              <FadeIn>
+                <h2 className="text-3xl md:text-5xl font-bold mb-6 text-foreground">From first call to final payment</h2>
+                <p className="text-lg md:text-xl text-muted-foreground leading-relaxed">
+                  Every job follows the same four steps, and RCC CRM handles the paperwork at each one.
+                </p>
+              </FadeIn>
+            </div>
+            <ol className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6 md:gap-8">
+              {steps.map((step, i) => (
+                <FadeIn key={step.title} delay={i * 0.1}>
+                  <li className="bg-card h-full p-8 rounded-2xl shadow-sm border border-border list-none">
+                    <div className="flex items-center gap-3 mb-5">
+                      <span className="bg-primary text-primary-foreground w-9 h-9 rounded-full flex items-center justify-center font-bold">{i + 1}</span>
+                      <step.icon className="w-6 h-6 text-primary" />
+                    </div>
+                    <h3 className="text-xl font-semibold mb-3 text-card-foreground">{step.title}</h3>
+                    <p className="text-muted-foreground leading-relaxed">{step.description}</p>
+                  </li>
+                </FadeIn>
+              ))}
+            </ol>
           </div>
         </section>
 
@@ -311,6 +446,85 @@ export default function Landing() {
           </div>
         </section>
 
+        {/* PRICING */}
+        <section id="pricing" className="py-24 px-6 md:px-12 bg-secondary/30 border-y border-border">
+          <div className="max-w-5xl mx-auto">
+            <div className="text-center max-w-3xl mx-auto mb-12">
+              <FadeIn>
+                <h2 className="text-3xl md:text-5xl font-bold mb-6 text-foreground">One simple price</h2>
+                <p className="text-lg md:text-xl text-muted-foreground leading-relaxed">
+                  Everything included, for your whole company. No per-user fees, no add-ons, no contracts.
+                </p>
+              </FadeIn>
+            </div>
+            <div className="grid lg:grid-cols-5 gap-8 items-stretch">
+              <FadeIn className="lg:col-span-2">
+                <div className="bg-card h-full rounded-2xl border-2 border-primary shadow-elevated p-8 flex flex-col">
+                  <span className="self-start py-1 px-3 rounded-full bg-primary/10 text-primary font-semibold text-sm border border-primary/20">
+                    14 days free
+                  </span>
+                  <p className="mt-6 flex items-end gap-1">
+                    <span className="text-6xl font-bold text-foreground">$19</span>
+                    <span className="text-lg text-muted-foreground mb-2">/month</span>
+                  </p>
+                  <p className="text-muted-foreground mt-2">per company, not per user</p>
+                  <Link href="/signup" className="mt-8 bg-primary text-primary-foreground hover:bg-primary/90 px-6 py-4 rounded-md font-semibold text-lg flex items-center justify-center gap-2 transition-transform hover:-translate-y-0.5 shadow-md" data-testid="link-pricing-signup">
+                    Start free trial
+                    <ArrowRight className="w-5 h-5" />
+                  </Link>
+                  <p className="text-sm text-muted-foreground mt-4 leading-relaxed">
+                    A card is needed to start your trial. You won't be charged until day 15, and you can cancel anytime before then from the Billing page.
+                  </p>
+                </div>
+              </FadeIn>
+              <FadeIn delay={0.1} className="lg:col-span-3">
+                <div className="bg-card h-full rounded-2xl border border-border shadow-sm p-8">
+                  <h3 className="font-semibold text-xl text-foreground mb-6">Everything's included</h3>
+                  <ul className="grid sm:grid-cols-2 gap-x-6 gap-y-3">
+                    {included.map((item) => (
+                      <li key={item} className="flex items-start gap-2">
+                        <CheckCircle2 className="w-5 h-5 text-primary shrink-0 mt-0.5" />
+                        <span className="text-foreground">{item}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </FadeIn>
+            </div>
+
+            {/* Comparison */}
+            <FadeIn>
+              <div className="mt-16 bg-card rounded-2xl border border-border shadow-sm overflow-x-auto">
+                <table className="w-full text-left min-w-[560px]">
+                  <caption className="sr-only">RCC CRM compared with typical field-service software</caption>
+                  <thead>
+                    <tr className="border-b border-border">
+                      <th scope="col" className="p-5 font-semibold text-muted-foreground"></th>
+                      <th scope="col" className="p-5 font-bold text-primary">RCC CRM</th>
+                      <th scope="col" className="p-5 font-semibold text-muted-foreground">Typical field-service software</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {[
+                      ["Price", "$19/month for the whole company", "Often priced per user, with higher tiers for key features"],
+                      ["Built for", "Masonry & concrete contractors", "Every trade, so nothing is specific to yours"],
+                      ["Trade calculators", "Mortar, block, brick, concrete, veneer", "Usually not included"],
+                      ["Crew app in Spanish", "Included", "Varies, sometimes limited"],
+                      ["Payroll & job P&L", "Included", "Often a separate app or add-on"],
+                    ].map(([label, ours, theirs]) => (
+                      <tr key={label} className="border-b border-border last:border-0">
+                        <th scope="row" className="p-5 font-semibold text-foreground">{label}</th>
+                        <td className="p-5 text-foreground"><span className="flex items-start gap-2"><CheckCircle2 className="w-5 h-5 text-primary shrink-0 mt-0.5" />{ours}</span></td>
+                        <td className="p-5 text-muted-foreground">{theirs}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </FadeIn>
+          </div>
+        </section>
+
         {/* FAQ SECTION — keep in sync with the FAQPage JSON-LD in index.html */}
         <section id="faq" className="py-24 px-6 md:px-12 max-w-4xl mx-auto">
           <div className="text-center mb-12">
@@ -341,6 +555,22 @@ export default function Landing() {
                 q: "Does it replace my bookkeeping spreadsheets?",
                 a: "For job finances, yes. Payroll runs, job expenses, overhead, and profit-and-loss reports are built in, so you always know what each job actually made.",
               },
+              {
+                q: "How much does it cost?",
+                a: "$19 a month for your whole company, with the first 14 days free. There are no per-user fees, so your office, project managers, foremen, and crew can all have their own login.",
+              },
+              {
+                q: "Why do you need a card for the free trial?",
+                a: "So your account keeps working without interruption when the trial ends. You won't be charged anything during the 14 days, and if you cancel before the trial ends you're never charged.",
+              },
+              {
+                q: "Can I cancel anytime?",
+                a: "Yes. There's no contract. Cancel from the Billing page in the CRM and you keep access until the end of the month you've already paid for.",
+              },
+              {
+                q: "What happens if a payment fails?",
+                a: "Your account keeps working while we retry the card over the next few days, and you can update your card from the Billing page. If the payment still can't go through, the account is paused until it's updated.",
+              },
             ].map((item) => (
               <FadeIn key={item.q}>
                 <details className="group bg-card border border-border rounded-xl p-6 open:shadow-md transition-shadow" data-testid={`faq-${item.q.slice(0, 20)}`}>
@@ -366,14 +596,19 @@ export default function Landing() {
             </FadeIn>
             <FadeIn delay={0.1}>
               <p className="text-xl text-sidebar-foreground/80 max-w-2xl mx-auto leading-relaxed">
-                Join the masonry and concrete contractors who traded their paperwork for profit.
+                Try every feature free for 14 days. Set up your company in a few minutes, add your crew, and send your first quote today.
               </p>
             </FadeIn>
             <FadeIn delay={0.2}>
-              <Link href="/login" className="inline-flex items-center justify-center gap-2 bg-primary text-primary-foreground hover:bg-primary/90 px-10 py-5 rounded-md font-semibold text-lg transition-transform hover:-translate-y-0.5 shadow-lg mt-4">
-                Log In to Dashboard
-                <ArrowRight className="w-5 h-5" />
-              </Link>
+              <div className="flex flex-col sm:flex-row gap-4 justify-center mt-4">
+                <Link href="/signup" className="inline-flex items-center justify-center gap-2 bg-primary text-primary-foreground hover:bg-primary/90 px-10 py-5 rounded-md font-semibold text-lg transition-transform hover:-translate-y-0.5 shadow-lg">
+                  Start your free trial
+                  <ArrowRight className="w-5 h-5" />
+                </Link>
+                <Link href="/login" className="inline-flex items-center justify-center gap-2 border border-sidebar-foreground/30 text-sidebar-foreground hover:bg-sidebar-foreground/10 px-10 py-5 rounded-md font-semibold text-lg transition-colors">
+                  Log in
+                </Link>
+              </div>
             </FadeIn>
           </div>
         </section>
@@ -404,6 +639,8 @@ export default function Landing() {
               <ul className="space-y-2 text-sm text-muted-foreground">
                 <li><a href="#features" className="hover:text-foreground transition-colors">CRM features for contractors</a></li>
                 <li><a href="#platform" className="hover:text-foreground transition-colors">Job platform overview</a></li>
+                <li><a href="#how-it-works" className="hover:text-foreground transition-colors">How it works</a></li>
+                <li><a href="#pricing" className="hover:text-foreground transition-colors">Pricing</a></li>
                 <li><a href="#faq" className="hover:text-foreground transition-colors">Frequently asked questions</a></li>
               </ul>
             </nav>
@@ -419,6 +656,7 @@ export default function Landing() {
             <nav aria-label="Account">
               <h3 className="font-semibold text-foreground mb-3">Account</h3>
               <ul className="space-y-2 text-sm text-muted-foreground">
+                <li><Link href="/signup" className="hover:text-foreground transition-colors">Start a free trial</Link></li>
                 <li><Link href="/login" className="hover:text-foreground transition-colors">Log in to your dashboard</Link></li>
               </ul>
             </nav>
