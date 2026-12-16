@@ -8,14 +8,14 @@ services:
     plan: starter
     branch: main
     autoDeploy: true        # every push to main redeploys
+    # Render's build machines don't allow global installs, so pnpm runs via npx.
     buildCommand: >-
-      npm install -g pnpm@10 &&
-      pnpm install --frozen-lockfile &&
-      PORT=10000 BASE_PATH=/ pnpm --filter @workspace/masonry-crm run build &&
-      pnpm --filter @workspace/api-server run build
+      npx --yes pnpm@10.34.0 install --frozen-lockfile &&
+      PORT=10000 BASE_PATH=/ npx --yes pnpm@10.34.0 --filter @workspace/masonry-crm run build &&
+      npx --yes pnpm@10.34.0 --filter @workspace/api-server run build
     # First deploy only: creates the tables in an empty database (see
     # lib/db/scripts/ensure-schema.mjs). Does nothing once tables exist.
-    preDeployCommand: pnpm --filter @workspace/db run ensure-schema
+    preDeployCommand: cd lib/db && node scripts/ensure-schema.mjs
     # NODE_ENV is set only at start: during the build it would make pnpm
     # skip the build tools.
     startCommand: NODE_ENV=production node artifacts/api-server/dist/index.cjs
