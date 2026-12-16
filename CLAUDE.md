@@ -27,3 +27,13 @@ See `replit.md` for the feature/route reference (written while on Replit).
 `.replit` (held admin recovery password hashes) and
 `artifacts/api-server/companies.seed.json` are intentionally excluded.
 Production config belongs in the host's environment variables.
+
+## Hosting (moving off Replit, Dec 2026)
+- Render web service defined in `render.yaml`: one service builds the
+  frontend, then the API, and `node artifacts/api-server/dist/index.cjs`
+  serves both (`app.ts` serves `artifacts/masonry-crm/dist/public` when
+  present; see `frontendStatic.test.ts`).
+- Database: Neon Postgres (`DATABASE_URL`).
+- Still Replit-only and must be replaced before they work off Replit:
+  Google Drive + Outlook + Twilio (via `@replit/connectors-sdk`),
+  Replit object storage (`lib/objectStorage.ts`), Replit AI proxy env vars.
