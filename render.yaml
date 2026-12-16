@@ -35,3 +35,14 @@ services:
         sync: false
       - key: ANTHROPIC_API_KEY     # optional: AI features
         sync: false
+      # ---- CRM subscriptions (Stripe) ----
+      # Billing switches on once STRIPE_SECRET_KEY is set. Until then nobody
+      # is ever locked out.
+      - key: STRIPE_SECRET_KEY     # Stripe dashboard → Developers → API keys
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET # from the webhook endpoint for /api/billing/webhook
+        sync: false
+      - key: SUBSCRIPTION_PRICE_CENTS
+        value: "1900"              # $19/month (ignored if STRIPE_PRICE_ID is set)
+      - key: BILLING_EXEMPT_COMPANY_IDS  # your own companies, never charged (e.g. "1")
+        value: "1"

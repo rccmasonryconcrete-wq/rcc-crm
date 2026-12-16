@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Layout } from "@/components/layout";
+import { BillingGate } from "@/components/billing-gate";
 import NotFound from "@/pages/not-found";
 import { useAuthContext, AuthProvider } from "@/components/auth-provider";
 import { LanguageProvider } from "@/lib/i18n";
@@ -134,6 +135,7 @@ function AdminRouter({ isPm = false }: { isPm?: boolean }) {
   // requireAdmin on the server.
   return (
     <Layout mode={isPm ? "foreman" : "admin"}>
+      <BillingGate isAdmin={!isPm}>
       <Switch>
         <Route path="/" component={Dashboard} />
         <Route path="/operations" component={Operations} />
@@ -189,6 +191,7 @@ function AdminRouter({ isPm = false }: { isPm?: boolean }) {
         <Route path="/login">{() => <RedirectTo to="/" />}</Route>
         <Route component={NotFound} />
       </Switch>
+      </BillingGate>
     </Layout>
   );
 }

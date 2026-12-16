@@ -359,7 +359,7 @@ async function uploadQuotePdfToDrive(
     ? `${client.firstName} ${client.lastName}`.trim()
     : `Client #${clientId}`;
 
-  const fileName = `RCC_Quote_${estimate.estimateNumber || estimate.id}.pdf`;
+  const fileName = `Quote_${estimate.estimateNumber || estimate.id}.pdf`;
   // Version marker: bump this string whenever the on-disk PDF layout changes,
   // so old-format PDFs are deleted and re-uploaded on next backfill.
   const PDF_VERSION_TAG = "[v3]";
@@ -480,11 +480,11 @@ async function uploadQuotePdfToDrive(
 
 async function cleanupDuplicateQuotePdfs(rccNumber: string | null, jobTitle: string, jobId: number) {
   const folderId = await getJobFolderId(rccNumber, jobTitle);
-  const allQuotes = await listFilesInFolderByPattern(folderId, "RCC_Quote_");
+  const allQuotes = await listFilesInFolderByPattern(folderId, "Quote_");
   // Group by exact filename and keep most recently modified per name
   const byName = new Map<string, { id: string; modifiedTime: string }[]>();
   for (const f of allQuotes) {
-    if (!f.name.startsWith("RCC_Quote_") || !f.name.endsWith(".pdf")) continue;
+    if (!(f.name.startsWith("Quote_") || f.name.startsWith("RCC_Quote_")) || !f.name.endsWith(".pdf")) continue;
     const arr = byName.get(f.name) || [];
     arr.push({ id: f.id, modifiedTime: f.modifiedTime });
     byName.set(f.name, arr);

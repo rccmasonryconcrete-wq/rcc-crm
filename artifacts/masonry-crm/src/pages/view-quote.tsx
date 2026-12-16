@@ -404,7 +404,7 @@ export default function ViewQuote() {
 
   const handlePrint = () => {
     const prev = document.title;
-    document.title = `RCC #${estimate.estimateNumber}`;
+    document.title = `#${estimate.estimateNumber}`;
     window.print();
     document.title = prev;
   };
@@ -417,7 +417,7 @@ export default function ViewQuote() {
             <ArrowLeft className="h-5 w-5" />
           </Button>
           <div>
-            <h1 className="text-2xl font-display font-bold text-foreground">RCC #{estimate.estimateNumber}</h1>
+            <h1 className="text-2xl font-display font-bold text-foreground">#{estimate.estimateNumber}</h1>
             <p className="text-sm text-muted-foreground">{t("vq.subtitle")}</p>
           </div>
         </div>
@@ -530,7 +530,7 @@ export default function ViewQuote() {
                 </div>
               </div>
               <div className="text-right">
-                <p className="text-2xl font-bold text-[#5C1A0B]">RCC #{estimate.estimateNumber}</p>
+                <p className="text-2xl font-bold text-[#5C1A0B]">#{estimate.estimateNumber}</p>
               </div>
             </div>
             <div className="h-8" />

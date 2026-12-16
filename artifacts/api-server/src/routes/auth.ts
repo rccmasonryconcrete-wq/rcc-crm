@@ -10,6 +10,7 @@ import {
   clearLoginFailures,
 } from "../lib/loginRateLimit";
 import { ObjectStorageService } from "../lib/objectStorage";
+import { trialEndDate } from "../lib/billing";
 import { tryDeleteLogoObject } from "../lib/companyLogo";
 import {
   clearSession,
@@ -1079,7 +1080,7 @@ router.post("/auth/companies", async (req: Request, res: Response) => {
   const company = await db.transaction(async (tx) => {
     const [created] = await tx
       .insert(companiesTable)
-      .values({ name })
+      .values({ name, subscriptionStatus: "trialing", trialEndsAt: trialEndDate() })
       .returning();
     await tx.insert(usersTable).values({
       email: adminEmail,

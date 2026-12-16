@@ -14,6 +14,7 @@ import { readJsonSafe, errorMessageFrom } from "@/lib/safeJson";
 import { apiGet, apiSend } from "@/lib/api";
 import { updateCurrentCompanyEmailIdentity } from "@workspace/api-client-react";
 import { UserPlus, KeyRound } from "lucide-react";
+import { BillingCard } from "@/components/billing-card";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -1144,6 +1145,8 @@ export default function Settings() {
         </div>
         <p className="text-foreground font-medium text-xl">{companyName || t("settings.currentCompany.unknown")}</p>
       </div>
+
+      <BillingCard />
 
       {companyId && (() => {
         const intakeUrl = `${window.location.origin}${BASE}/intake/${companyId}`;

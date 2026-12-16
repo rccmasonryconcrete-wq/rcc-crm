@@ -413,7 +413,7 @@ export default function EditQuote() {
           <ArrowLeft className="h-5 w-5" />
         </Button>
         <h1 className="text-2xl font-display font-bold text-foreground">{t("quote.editQuote")}</h1>
-        <span className="text-sm text-muted-foreground">RCC #{(estimate as any)?.estimateNumber}</span>
+        <span className="text-sm text-muted-foreground">#{(estimate as any)?.estimateNumber}</span>
         {(estimate as any)?.status === "draft" && (
           <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-300">
             {t("quote.draftBadge")}

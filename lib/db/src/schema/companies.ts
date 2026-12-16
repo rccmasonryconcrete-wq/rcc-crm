@@ -65,6 +65,17 @@ export const companiesTable = pgTable("companies", {
   // as a whole percent. 61 = the company keeps 25% profit + 14% overhead.
   // An admin-set payout on a lead always overrides this suggestion.
   subPayoutPercent: integer("sub_payout_percent").notNull().default(61),
+  // ---- CRM subscription (Stripe) ----
+  // trialing | active | past_due | canceled | exempt. "exempt" companies
+  // (the original RCC companies) never pay and are never locked.
+  subscriptionStatus: text("subscription_status").notNull().default("trialing"),
+  // End of the free trial. NULL on a trialing company = 14 days after createdAt.
+  trialEndsAt: timestamp("trial_ends_at"),
+  stripeCustomerId: text("stripe_customer_id"),
+  stripeSubscriptionId: text("stripe_subscription_id"),
+  // End of the paid period Stripe last reported (access runs until then
+  // even after a cancel).
+  currentPeriodEnd: timestamp("current_period_end"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });

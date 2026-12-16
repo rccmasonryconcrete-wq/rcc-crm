@@ -9,11 +9,16 @@ import { auditMiddleware } from "./middlewares/auditMiddleware";
 import router from "./routes";
 import storageRouter from "./routes/storage";
 import leadContractsRouter from "./routes/lead-contracts";
+import { billingWebhookHandler } from "./routes/billing";
 
 const app: Express = express();
 
 app.use(cors({ credentials: true, origin: true }));
 app.use(cookieParser());
+
+// Stripe needs the untouched request body to check its signature, so the
+// billing webhook is registered before the JSON body parser.
+app.post("/api/billing/webhook", express.raw({ type: "application/json" }), billingWebhookHandler);
 
 app.use(express.json({ limit: "20mb" }));
 app.use(express.urlencoded({ extended: true, limit: "20mb" }));

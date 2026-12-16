@@ -292,7 +292,7 @@ export function StairCalculatorDialog({
                     ))}
                   </ul>
                   <p className="text-xs text-muted-foreground/70 mt-3">
-                    AI-generated estimate using RCC pricing ($750/day overhead, 25% markup). Review before quoting; permit fees not included.
+                    AI-generated estimate using your company pricing. Review before quoting; permit fees not included.
                   </p>
                 </div>
               )}

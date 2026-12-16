@@ -108,7 +108,7 @@ export async function buildSignedQuotePdf(
     });
 
     const buffer = Buffer.from(pdfBytes.buffer, pdfBytes.byteOffset, pdfBytes.byteLength);
-    const fileName = `RCC_Quote_${estimate.estimateNumber || estimate.id}.pdf`;
+    const fileName = `Quote_${estimate.estimateNumber || estimate.id}.pdf`;
     return { buffer, fileName };
   } catch (err) {
     console.error("[buildSignedQuotePdf] Failed to render quote PDF:", err);

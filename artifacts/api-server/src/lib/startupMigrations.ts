@@ -498,6 +498,20 @@ export async function applyAddCompaniesSubPayoutPercent(): Promise<void> {
   );
 }
 
+// CRM subscription columns. Every company that exists when this first runs
+// is marked "exempt" (the owner's own companies never pay); companies
+// created afterwards start a 14-day trial.
+export async function applyAddCompaniesSubscription(): Promise<void> {
+  await pool.query(
+    `ALTER TABLE companies ADD COLUMN IF NOT EXISTS subscription_status text NOT NULL DEFAULT 'trialing';
+     ALTER TABLE companies ADD COLUMN IF NOT EXISTS trial_ends_at timestamp;
+     ALTER TABLE companies ADD COLUMN IF NOT EXISTS stripe_customer_id text;
+     ALTER TABLE companies ADD COLUMN IF NOT EXISTS stripe_subscription_id text;
+     ALTER TABLE companies ADD COLUMN IF NOT EXISTS current_period_end timestamp;
+     UPDATE companies SET subscription_status = 'exempt' WHERE stripe_subscription_id IS NULL;`,
+  );
+}
+
 export async function applyAddCompaniesInsuranceDocs(): Promise<void> {
   await pool.query(
     `ALTER TABLE companies ADD COLUMN IF NOT EXISTS general_liability_doc_path text;

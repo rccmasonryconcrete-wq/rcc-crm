@@ -6,9 +6,9 @@ client (`lib/api-client-react`, `lib/api-zod` from `lib/api-spec`).
 See `replit.md` for the feature/route reference (written while on Replit).
 
 ## Rules
-- Do NOT change the quote creator tools (`create-quote`, `edit-quote`,
-  `view-quote` pages and their components/routes) — the owner is redesigning
-  those himself.
+- Do NOT redesign the quote creator tools (`create-quote`, `edit-quote`,
+  `view-quote` pages, calculators, quote PDF) — the owner is redesigning
+  those himself. Branding/white-label fixes there are allowed (Dec 2026).
 - Every query must stay scoped to the caller's company (`companyId`). Note:
   drizzle's `.where()` REPLACES earlier conditions — combine filters in one
   `and()` (see `routes/tenantScope.test.ts`).
@@ -37,3 +37,13 @@ Production config belongs in the host's environment variables.
 - Still Replit-only and must be replaced before they work off Replit:
   Google Drive + Outlook + Twilio (via `@replit/connectors-sdk`),
   Replit object storage (`lib/objectStorage.ts`), Replit AI proxy env vars.
+
+## Subscriptions (Stripe, Dec 2026)
+- `lib/billing.ts` (rules), `routes/billing.ts` (status/checkout/portal/webhook),
+  `middlewares/subscriptionGate.ts` (402 for lapsed companies; mounted in
+  `routes/index.ts` after the public routers). Webhook is registered in
+  `app.ts` before `express.json` (needs the raw body).
+- $19/month, 14-day trial; `exempt` companies and `BILLING_EXEMPT_COMPANY_IDS`
+  never pay. Nothing is enforced until `STRIPE_SECRET_KEY` is set.
+- Frontend: `components/billing-gate.tsx` wraps the office router,
+  `components/billing-card.tsx` lives in Settings.

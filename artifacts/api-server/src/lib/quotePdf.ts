@@ -190,7 +190,7 @@ export async function generateQuotePdf(data: QuotePdfData): Promise<Buffer> {
 
     // Right-aligned RCC #
     doc.font("Helvetica-Bold").fontSize(16).fillColor(MAROON)
-      .text(`RCC #${data.estimateNumber}`, left, headerTop, { width: contentW, align: "right" });
+      .text(`#${data.estimateNumber}`, left, headerTop, { width: contentW, align: "right" });
 
     // Divider under header
     const headerEndY = Math.max(yLeft, headerTop + 90) + 10;

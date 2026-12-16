@@ -68,6 +68,7 @@ import {
   applyAddWorkersSsnLastFour,
   applyAddCompaniesThresholdSettings,
   applyAddCompaniesSubPayoutPercent,
+  applyAddCompaniesSubscription,
 } from "./lib/startupMigrations";
 
 async function backfillCompanyId() {
@@ -146,7 +147,7 @@ async function seedCompanies() {
     // register a personal email + password account.
     const [existing] = await db.select({ id: companiesTable.id }).from(companiesTable).where(eq(companiesTable.name, c.name)).limit(1);
     if (!existing) {
-      await db.insert(companiesTable).values({ name: c.name, adminSetupCodeHash: hashPassword(c.adminPin) });
+      await db.insert(companiesTable).values({ name: c.name, adminSetupCodeHash: hashPassword(c.adminPin), subscriptionStatus: "exempt" });
       console.log(`[Seed] Created company: ${c.name}`);
     }
   }
@@ -806,6 +807,9 @@ async function runStartupBackfills() {
   );
   await runStep("addCompaniesSubPayoutPercent", () =>
     runOnce("add_companies_sub_payout_percent", () => applyAddCompaniesSubPayoutPercent()),
+  );
+  await runStep("addCompaniesSubscription", () =>
+    runOnce("add_companies_subscription", () => applyAddCompaniesSubscription()),
   );
 
 }

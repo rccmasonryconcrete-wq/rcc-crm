@@ -40,6 +40,8 @@ import marketingRouter from "./marketing";
 import brandingRouter from "./branding";
 import jobRequestsRouter from "./job-requests";
 import invoiceFolderRouter, { invoiceFolderRewriteMiddleware } from "./invoice-folder";
+import billingRouter from "./billing";
+import { subscriptionGate } from "../middlewares/subscriptionGate";
 
 const router: IRouter = Router();
 
@@ -62,6 +64,11 @@ router.use(intakePublicRouter);
 router.use(platUploadPublicRouter);
 router.use(driveFilesRouter);
 router.use(brandingRouter);
+router.use(billingRouter);
+
+// Everything below is the paid product: a company whose trial or
+// subscription has ended gets a 402 asking it to subscribe.
+router.use(subscriptionGate);
 
 // aiRouter sits BEFORE the shared requireAuth so it can run its own
 // self-contained auth (admin session OR active worker token with an
