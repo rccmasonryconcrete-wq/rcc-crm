@@ -1089,3 +1089,24 @@ export async function applyAddTimeTrackingTables(): Promise<void> {
     ALTER TABLE payroll_runs ADD COLUMN IF NOT EXISTS timesheet_period_end date;
   `);
 }
+
+// Subscription billing columns on companies. Every company that already
+// exists when billing is introduced is marked billing_exempt (the original
+// owner's company keeps using the CRM for free); companies created later
+// default to not exempt and must start a subscription (14-day trial).
+export async function applyAddCompaniesBilling(): Promise<void> {
+  await pool.query(`
+    ALTER TABLE companies ADD COLUMN IF NOT EXISTS billing_exempt boolean NOT NULL DEFAULT false;
+    ALTER TABLE companies ADD COLUMN IF NOT EXISTS stripe_customer_id text;
+    ALTER TABLE companies ADD COLUMN IF NOT EXISTS stripe_subscription_id text;
+    ALTER TABLE companies ADD COLUMN IF NOT EXISTS subscription_status text;
+    ALTER TABLE companies ADD COLUMN IF NOT EXISTS subscription_trial_ends_at timestamp;
+    ALTER TABLE companies ADD COLUMN IF NOT EXISTS subscription_current_period_end timestamp;
+    ALTER TABLE companies ADD COLUMN IF NOT EXISTS subscription_cancel_at_period_end boolean NOT NULL DEFAULT false;
+    UPDATE companies SET billing_exempt = true;
+    CREATE TABLE IF NOT EXISTS stripe_processed_events (
+      stripe_event_id varchar(255) PRIMARY KEY,
+      processed_at timestamptz NOT NULL DEFAULT now()
+    );
+  `);
+}

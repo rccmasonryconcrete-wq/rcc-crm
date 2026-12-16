@@ -28,7 +28,7 @@ import {
   Users,
   ClipboardList,
   SearchCheck,
-  Folder } from "lucide-react";
+  Folder, CreditCard } from "lucide-react";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -130,6 +130,7 @@ const adminNavigation: NavEntry[] = [
       { name: "Materials", nameKey: "nav.materials", href: "/materials", icon: Hammer },
       { name: "Reminders", nameKey: "nav.reminders", href: "/reminders", icon: ClipboardList },
       { name: "Audit Log", nameKey: "nav.auditLog", href: "/audit-log", icon: History },
+      { name: "Billing", nameKey: "nav.billing", href: "/billing", icon: CreditCard },
     ],
   },
   { name: "Settings", nameKey: "nav.settings", href: "/settings", icon: Settings },
