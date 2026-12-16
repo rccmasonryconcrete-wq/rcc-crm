@@ -100,6 +100,32 @@ describe("POST /auth/login (per-user admin credentials)", () => {
     const res = await request(app).post("/auth/login").send({ email: "not-an-email", password: "" });
     expect(res.status).toBe(400);
   });
+
+  it("403s for a stranger once a company already exists (no open sign-up)", async () => {
+    dbOperations.length = 0;
+    queueDbResults([{ id: 1 }]);
+    const res = await request(app).post("/auth/companies").send({
+      name: "Stranger Co", adminEmail: "who@stranger.test", adminPassword: "long-enough-pass",
+    });
+    expect(res.status).toBe(403);
+    expect(dbOperations.filter((op) => op.method === "insert")).toHaveLength(0);
+  });
+
+  it("lets a signed-in office admin add a company even when others exist", async () => {
+    const adminApp = express();
+    adminApp.use(express.json());
+    adminApp.use((req, _res, next) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (req as any).user = { id: "admin-1", companyId: 1 };
+      next();
+    });
+    adminApp.use(authRouter);
+    queueDbResults([], [{ id: 8, name: "Second Co" }], []);
+    const res = await request(adminApp).post("/auth/companies").send({
+      name: "Second Co", adminEmail: "boss@second.test", adminPassword: "long-enough-pass",
+    });
+    expect(res.status).toBe(200);
+  });
 });
 
 describe("POST /auth/register-admin (one-time setup-code registration)", () => {
@@ -190,6 +216,32 @@ describe("POST /auth/register-admin (one-time setup-code registration)", () => {
     });
     expect(res.status).toBe(400);
   });
+
+  it("403s for a stranger once a company already exists (no open sign-up)", async () => {
+    dbOperations.length = 0;
+    queueDbResults([{ id: 1 }]);
+    const res = await request(app).post("/auth/companies").send({
+      name: "Stranger Co", adminEmail: "who@stranger.test", adminPassword: "long-enough-pass",
+    });
+    expect(res.status).toBe(403);
+    expect(dbOperations.filter((op) => op.method === "insert")).toHaveLength(0);
+  });
+
+  it("lets a signed-in office admin add a company even when others exist", async () => {
+    const adminApp = express();
+    adminApp.use(express.json());
+    adminApp.use((req, _res, next) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (req as any).user = { id: "admin-1", companyId: 1 };
+      next();
+    });
+    adminApp.use(authRouter);
+    queueDbResults([], [{ id: 8, name: "Second Co" }], []);
+    const res = await request(adminApp).post("/auth/companies").send({
+      name: "Second Co", adminEmail: "boss@second.test", adminPassword: "long-enough-pass",
+    });
+    expect(res.status).toBe(200);
+  });
 });
 
 describe("POST /auth/companies (company + first admin)", () => {
@@ -203,6 +255,7 @@ describe("POST /auth/companies (company + first admin)", () => {
 
   it("creates the company and a hashed first-admin account", async () => {
     queueDbResults(
+      [],                              // no companies yet (first-time setup)
       [],                              // existing-email check
       [{ id: 7, name: "New Co" }],     // company insert returning
       [],                              // user insert
@@ -219,7 +272,7 @@ describe("POST /auth/companies (company + first admin)", () => {
   });
 
   it("409s when the admin email is taken", async () => {
-    queueDbResults([{ id: "existing" }]);
+    queueDbResults([], [{ id: "existing" }]);
     const res = await request(app).post("/auth/companies").send({
       name: "New Co", adminEmail: "boss@newco.test", adminPassword: "long-enough-pass",
     });
@@ -227,9 +280,36 @@ describe("POST /auth/companies (company + first admin)", () => {
   });
 
   it("400s on a short admin password", async () => {
+    queueDbResults([]);
     const res = await request(app).post("/auth/companies").send({
       name: "New Co", adminEmail: "boss@newco.test", adminPassword: "short",
     });
     expect(res.status).toBe(400);
+  });
+
+  it("403s for a stranger once a company already exists (no open sign-up)", async () => {
+    dbOperations.length = 0;
+    queueDbResults([{ id: 1 }]);
+    const res = await request(app).post("/auth/companies").send({
+      name: "Stranger Co", adminEmail: "who@stranger.test", adminPassword: "long-enough-pass",
+    });
+    expect(res.status).toBe(403);
+    expect(dbOperations.filter((op) => op.method === "insert")).toHaveLength(0);
+  });
+
+  it("lets a signed-in office admin add a company even when others exist", async () => {
+    const adminApp = express();
+    adminApp.use(express.json());
+    adminApp.use((req, _res, next) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (req as any).user = { id: "admin-1", companyId: 1 };
+      next();
+    });
+    adminApp.use(authRouter);
+    queueDbResults([], [{ id: 8, name: "Second Co" }], []);
+    const res = await request(adminApp).post("/auth/companies").send({
+      name: "Second Co", adminEmail: "boss@second.test", adminPassword: "long-enough-pass",
+    });
+    expect(res.status).toBe(200);
   });
 });

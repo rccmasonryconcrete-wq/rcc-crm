@@ -13,13 +13,16 @@ services:
       pnpm install --frozen-lockfile &&
       PORT=10000 BASE_PATH=/ pnpm --filter @workspace/masonry-crm run build &&
       pnpm --filter @workspace/api-server run build
-    startCommand: node artifacts/api-server/dist/index.cjs
+    # First deploy only: creates the tables in an empty database (see
+    # lib/db/scripts/ensure-schema.mjs). Does nothing once tables exist.
+    preDeployCommand: pnpm --filter @workspace/db run ensure-schema
+    # NODE_ENV is set only at start: during the build it would make pnpm
+    # skip the build tools.
+    startCommand: NODE_ENV=production node artifacts/api-server/dist/index.cjs
     healthCheckPath: /api/healthz
     envVars:
       - key: NODE_VERSION
         value: "24"
-      - key: NODE_ENV
-        value: production
       - key: DATABASE_URL          # paste the Neon connection string
         sync: false
       - key: SESSION_SECRET        # Render generates a random one

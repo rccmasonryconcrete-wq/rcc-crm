@@ -1035,7 +1035,22 @@ const CreateCompanyBody = z.object({
 });
 
 // Creates a company together with its first personal admin account.
+//
+// Who may create a company: a signed-in office admin (Settings → companies),
+// or anyone during first-time setup when the CRM has no companies yet.
+// Otherwise strangers could sign up on the public login page. Set
+// ALLOW_PUBLIC_COMPANY_SIGNUP=true to reopen public sign-up (e.g. if the CRM
+// is ever offered to other contractors).
 router.post("/auth/companies", async (req: Request, res: Response) => {
+  const isOfficeAdmin = !!req.user && !req.user.isWorkerToken;
+  const publicSignupAllowed = process.env.ALLOW_PUBLIC_COMPANY_SIGNUP === "true";
+  if (!isOfficeAdmin && !publicSignupAllowed) {
+    const [existingCompany] = await db.select({ id: companiesTable.id }).from(companiesTable).limit(1);
+    if (existingCompany) {
+      res.status(403).json({ error: "New companies can only be created by a signed-in admin." });
+      return;
+    }
+  }
   const parsed = CreateCompanyBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.issues[0]?.message ?? "Invalid request" });
