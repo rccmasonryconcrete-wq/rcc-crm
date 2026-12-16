@@ -7,6 +7,14 @@ interface TwilioConnectionSettings {
 }
 
 async function getTwilioCredentials() {
+  // Off Replit: your own Twilio account, set on the server.
+  if (process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN) {
+    return {
+      accountSid: process.env.TWILIO_ACCOUNT_SID,
+      authToken: process.env.TWILIO_AUTH_TOKEN,
+      fromPhone: process.env.TWILIO_FROM_NUMBER ?? "",
+    };
+  }
   const hostname = process.env.REPLIT_CONNECTORS_HOSTNAME;
   const xReplitToken = process.env.REPL_IDENTITY
     ? "repl " + process.env.REPL_IDENTITY

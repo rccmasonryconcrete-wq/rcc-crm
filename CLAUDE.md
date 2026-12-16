@@ -38,8 +38,10 @@ Production config belongs in the host's environment variables.
   both `lib/googleDrive.ts` (job files; every folder fn takes `companyId`,
   files live under `companies/<id>/`) and `lib/objectStorage.ts`. Drive and
   Replit object storage remain only as the legacy fallback.
-- Still Replit-only and must be replaced before they work off Replit:
-  Outlook + Twilio (via `@replit/connectors-sdk`), Replit AI proxy env vars.
+- Email: `lib/outlookClient.ts` sends through Resend when `RESEND_API_KEY` +
+  `EMAIL_FROM_ADDRESS` are set (Outlook connector is the Replit fallback;
+  marketing reply-detection needs Outlook). SMS: `TWILIO_*` env vars.
+- AI: `ANTHROPIC_API_KEY`.
 
 ## Subscriptions (Stripe, Dec 2026)
 - `lib/billing.ts` (rules), `routes/billing.ts` (status/checkout/portal/webhook),
