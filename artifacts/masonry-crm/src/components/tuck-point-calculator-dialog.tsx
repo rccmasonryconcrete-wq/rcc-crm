@@ -1,4 +1,6 @@
 import { useMemo, useState } from "react";
+import { useCompanyPricing } from "@/hooks/use-company-pricing";
+import { overheadPerDay as companyOverhead, markupRate } from "@/lib/companyPricing";
 import { Calculator, Plus, X } from "lucide-react";
 import {
   Dialog,
@@ -29,6 +31,7 @@ import {
   LINTEL_EXTRA_PER_FT,
   MATERIAL_PER_SF,
   OVERHEAD_PER_DAY,
+  PROFIT_MARKUP,
   type TuckPointLocation,
 } from "@/lib/tuckPointCalc";
 
@@ -62,6 +65,8 @@ export function TuckPointCalculatorDialog({
   const brick = Math.max(0, Math.floor(Number(brickText) || 0));
   const boomDays = boomLift ? Math.max(0, Math.floor(Number(boomDaysText) || 0)) : 0;
 
+  const pricing = useCompanyPricing(open);
+  const overheadRate = companyOverhead(pricing, OVERHEAD_PER_DAY);
   const result = useMemo(
     () =>
       computeTuckPointPricing({
@@ -71,8 +76,8 @@ export function TuckPointCalculatorDialog({
         boomDays,
         brick,
         lintelSizesFt: lintels.map((l) => Number(l.sizeText) || 0),
-      }),
-    [sf, location, boomLift, boomDays, brick, lintels],
+      }, pricing),
+    [sf, location, boomLift, boomDays, brick, lintels, pricing],
   );
 
   const lintelCount = lintels.filter((l) => (Number(l.sizeText) || 0) > 0).length;
@@ -325,13 +330,13 @@ export function TuckPointCalculatorDialog({
               <>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">
-                    {t("quote.tp.lineOverhead", { rate: currency(OVERHEAD_PER_DAY), days: result.days })}
+                    {t("quote.tp.lineOverhead", { rate: currency(overheadRate), days: result.days })}
                   </span>
                   <span className="font-medium tabular-nums">{currency(result.overhead)}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">
-                    {t("quote.tp.lineProfit")}
+                    {t("quote.tp.lineProfit", { percent: String(Math.round(markupRate(pricing, PROFIT_MARKUP) * 100)) })}
                   </span>
                   <span className="font-medium tabular-nums">{currency(result.markup)}</span>
                 </div>

@@ -1,3 +1,4 @@
+import { getCompanyPricing } from "./company-pricing";
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
 import Anthropic from "@anthropic-ai/sdk";
 import { db, workersTable } from "@workspace/db";
@@ -40,6 +41,7 @@ const AI_ALLOWED_WORKER_ROLES = new Set(["project_manager", "foreman"]);
 function makeAiAuth(allowedWorkerRoles: Set<string> | null) {
   return async function aiAuth(req: Request, res: Response, next: NextFunction) {
     if (req.user) {
+      res.locals.aiCompanyId = req.user.companyId ?? null;
       next();
       return;
     }
@@ -58,6 +60,7 @@ function makeAiAuth(allowedWorkerRoles: Set<string> | null) {
           && (!worker.status || worker.status === "active")
           && (allowedWorkerRoles === null || allowedWorkerRoles.has(worker.role))
         ) {
+          res.locals.aiCompanyId = worker.companyId;
           next();
           return;
         }
@@ -416,14 +419,15 @@ router.post("/ai/parse-bank-statement", requireAiAuthPmForeman, async (req, res)
   }
 });
 
-const STAIR_ESTIMATE_PROMPT = `You are a senior estimator for a masonry & concrete contractor. From a few basic field measurements, produce a complete, realistic cost estimate for a concrete stair job. Estimate EVERYTHING the customer did not provide (concrete volume, rebar/mesh, form lumber & hardware, gravel base, labor hours, etc.) using professional judgement.
+function stairEstimatePrompt(p: StairPricing): string {
+  return `You are a senior estimator for a masonry & concrete contractor. From a few basic field measurements, produce a complete, realistic cost estimate for a concrete stair job. Estimate EVERYTHING the customer did not provide (concrete volume, rebar/mesh, form lumber & hardware, gravel base, labor hours, etc.) using professional judgement.
 
 PRICING RULES — use these exactly:
-- Crew: 2 workers at $35/hr each = $70/hr combined.
-- Overhead: $750 per crew-day on site. crewDays = ceil(total labor hours / 8), minimum 1.
+- Crew: $${p.crewRatePerHour}/hr combined for the crew.
+- Overhead: $${p.overheadPerDay} per crew-day on site. crewDays = ceil(total labor hours / 8), minimum 1.
 - Ready-mix concrete: about $220 per cubic yard, with a $500 short-load minimum when under 2 cubic yards.
 - Gravel base ~4" under the footprint at about $45/ton.
-- Profit markup: 25% applied on top of (materials + labor + overhead).
+- Profit markup: ${p.markupPercent}% applied on top of (materials + labor + overhead).
 - Round the final customer total to the nearest $25.
 
 STEP TYPES:
@@ -432,7 +436,7 @@ STEP TYPES:
 - cmu_overlay: CMU block core with a concrete cap/overlay, roughly 35% of solid volume plus block material.
 
 Keep numbers internally consistent:
-materialTotal = sum(materials[].cost); laborCost = laborHours * 70; overhead = 750 * crewDays; subtotal = materialTotal + laborCost + overhead; markup = subtotal * 0.25; total = round-to-nearest-25(subtotal + markup).
+materialTotal = sum(materials[].cost); laborCost = laborHours * ${p.crewRatePerHour}; overhead = ${p.overheadPerDay} * crewDays; subtotal = materialTotal + laborCost + overhead; markup = subtotal * ${p.markupPercent / 100}; total = round-to-nearest-25(subtotal + markup).
 
 Respond with ONLY valid JSON in this exact shape (numbers only, no $ signs or commas):
 {
@@ -449,6 +453,7 @@ Respond with ONLY valid JSON in this exact shape (numbers only, no $ signs or co
   "description": "one concise line describing the scope, suitable for a quote line item",
   "assumptions": ["short note for each value you estimated"]
 }`;
+}
 
 const STAIR_TYPE_LABELS: Record<string, string> = {
   monolithic: "Monolithic pour",
@@ -475,10 +480,22 @@ interface StairEstimateResult {
   assumptions: string[];
 }
 
-// RCC stair-pricing constants — must match STAIR_ESTIMATE_PROMPT exactly.
+// Default stair-pricing constants (a company can override them in Settings).
+// The prompt and normalizeStairEstimate always use the same StairPricing.
 const STAIR_CREW_RATE_PER_HOUR = 70; // 2 workers × $35/hr
 const STAIR_OVERHEAD_PER_CREW_DAY = 750;
 const STAIR_MARKUP_RATE = 0.25;
+
+type StairPricing = { crewRatePerHour: number; overheadPerDay: number; markupPercent: number };
+
+async function stairPricingFor(companyId: number | null | undefined): Promise<StairPricing> {
+  const p = companyId ? await getCompanyPricing(companyId) : null;
+  return {
+    crewRatePerHour: p?.crewRatePerHour ?? STAIR_CREW_RATE_PER_HOUR,
+    overheadPerDay: p?.overheadPerDay ?? STAIR_OVERHEAD_PER_CREW_DAY,
+    markupPercent: p?.markupPercent ?? Math.round(STAIR_MARKUP_RATE * 100),
+  };
+}
 
 // Like toFiniteNumberOrNull, but defaults to 0 and clamps negatives — stair
 // estimate numbers are summed straight into pricing, so a missing/garbage/
@@ -527,19 +544,20 @@ function normalizeAssumptions(v: unknown): string[] {
 //   total         = subtotal + markup, rounded to the nearest $25
 // So a malformed or internally inconsistent model response can never leak a
 // NaN, negative, or doesn't-add-up price into a quote line item.
-function normalizeStairEstimate(parsed: unknown): StairEstimateResult {
+function normalizeStairEstimate(parsed: unknown, pricing?: StairPricing): StairEstimateResult {
   const row = (parsed && typeof parsed === "object" ? parsed : {}) as Record<string, unknown>;
 
   const materials = normalizeStairMaterials(row.materials);
   const laborHours = toFiniteNumberOr0(row.laborHours);
 
   const materialTotal = round2(materials.reduce((sum, m) => sum + m.cost, 0));
-  const laborCost = round2(laborHours * STAIR_CREW_RATE_PER_HOUR);
+  const crewRate = pricing?.crewRatePerHour ?? STAIR_CREW_RATE_PER_HOUR;
+  const laborCost = round2(laborHours * crewRate);
   const hasWork = laborHours > 0 || materialTotal > 0;
   const crewDays = hasWork ? Math.max(1, Math.ceil(laborHours / 8)) : 0;
-  const overhead = STAIR_OVERHEAD_PER_CREW_DAY * crewDays;
+  const overhead = (pricing?.overheadPerDay ?? STAIR_OVERHEAD_PER_CREW_DAY) * crewDays;
   const subtotal = round2(materialTotal + laborCost + overhead);
-  const markup = round2(subtotal * STAIR_MARKUP_RATE);
+  const markup = round2(subtotal * (pricing ? pricing.markupPercent / 100 : STAIR_MARKUP_RATE));
   const total = roundToNearest25(subtotal + markup);
 
   return {
@@ -566,6 +584,7 @@ router.post("/ai/estimate-stairs", requireAiAuthPmForeman, async (req, res) => {
       return void res.status(400).json({ error: "numSteps is required" });
     }
 
+    const pricing = await stairPricingFor(res.locals.aiCompanyId as number | null | undefined);
     const typeLabel = STAIR_TYPE_LABELS[stepType] || "Monolithic pour";
     const userMsg = `Concrete stair job:
 - Step type: ${typeLabel} (${stepType || "monolithic"})
@@ -578,7 +597,7 @@ router.post("/ai/estimate-stairs", requireAiAuthPmForeman, async (req, res) => {
     const message = await anthropic.messages.create({
       model: "claude-sonnet-4-5",
       max_tokens: 2048,
-      system: STAIR_ESTIMATE_PROMPT,
+      system: stairEstimatePrompt(pricing),
       messages: [{ role: "user", content: userMsg }],
     });
 
@@ -595,7 +614,7 @@ router.post("/ai/estimate-stairs", requireAiAuthPmForeman, async (req, res) => {
     } catch {
       return void res.status(500).json({ error: "Failed to parse estimate" });
     }
-    res.json(normalizeStairEstimate(parsed));
+    res.json(normalizeStairEstimate(parsed, pricing));
   } catch (err) {
     console.error("AI stair estimate error:", err);
     res.status(500).json({ error: "Failed to generate estimate" });

@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useCompanyPricing } from "@/hooks/use-company-pricing";
+import { overheadPerDay as companyOverhead, markupRate } from "@/lib/companyPricing";
 import { Calculator, Plus, Sparkles, Loader2 } from "lucide-react";
 import {
   Dialog,
@@ -19,6 +21,7 @@ import {
   CAP_PER_LF,
   MORTAR_BAG_PRICE,
   OVERHEAD_PER_DAY,
+  PROFIT_MARKUP,
   calculateBlockBrick,
   type BlockMaterialType,
   type BlockBrickCalcResult,
@@ -93,6 +96,9 @@ export function BlockBrickCalculatorDialog({
   const setCaps = touch(setCapsEnabled);
   const setCapLf = touch(setCapLfText);
 
+  const pricing = useCompanyPricing(open);
+  const overheadRate = companyOverhead(pricing, OVERHEAD_PER_DAY);
+  const markupPct = Math.round(markupRate(pricing, PROFIT_MARKUP) * 100);
   const result: BlockBrickCalcResult | null = estimate
     ? calculateBlockBrick({
         sqft,
@@ -104,7 +110,7 @@ export function BlockBrickCalculatorDialog({
         capLf,
         mortarBags: estimate.mortarBags,
         days: estimate.days,
-      })
+      }, pricing)
     : null;
 
   const reset = () => {
@@ -329,9 +335,9 @@ export function BlockBrickCalculatorDialog({
                   <BreakdownRow label={`Limestone caps (${capLf} LF × ${currency(CAP_PER_LF)})`} value={currency(result.caps)} />
                 )}
                 <BreakdownRow label={`Mortar (${estimate.mortarBags} bags × ${currency(MORTAR_BAG_PRICE)})`} value={currency(result.mortar)} />
-                <BreakdownRow label={`Overhead (${estimate.days} day${estimate.days !== 1 ? "s" : ""} × ${currency(OVERHEAD_PER_DAY)})`} value={currency(result.overhead)} />
+                <BreakdownRow label={`Overhead (${estimate.days} day${estimate.days !== 1 ? "s" : ""} × ${currency(overheadRate)})`} value={currency(result.overhead)} />
                 <BreakdownRow label="Subtotal" value={currency(result.subtotal)} />
-                <BreakdownRow label="Profit markup (25%)" value={currency(result.markup)} />
+                <BreakdownRow label={`Profit markup (${markupPct}%)`} value={currency(result.markup)} />
                 <div className="flex justify-between pt-3 mt-1 border-t border-border font-semibold text-base tabular-nums">
                   <span>Total job price</span><span>{currency(result.total)}</span>
                 </div>

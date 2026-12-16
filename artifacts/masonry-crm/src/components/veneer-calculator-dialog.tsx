@@ -1,4 +1,6 @@
 import { useMemo, useState } from "react";
+import { useCompanyPricing } from "@/hooks/use-company-pricing";
+import { overheadPerDay as companyOverhead, markupRate } from "@/lib/companyPricing";
 import { Calculator, Plus } from "lucide-react";
 import {
   Dialog,
@@ -50,6 +52,9 @@ export function VeneerCalculatorDialog({
   const cornerPrice = Math.max(0, Number(cornerPriceText) || 0);
   const wallPrep = WALL_PREPS.find((w) => w.key === wallPrepKey) ?? WALL_PREPS[0];
 
+  const pricing = useCompanyPricing(open);
+  const overheadRate = companyOverhead(pricing, OVERHEAD_PER_DAY);
+  const markupPct = Math.round(markupRate(pricing, PROFIT_MARKUP) * 100);
   const result = useMemo(
     () =>
       calculateVeneer({
@@ -57,8 +62,8 @@ export function VeneerCalculatorDialog({
         wallPrepPerSf: wallPrep.pricePerSf,
         cornerLf,
         cornerPrice,
-      }),
-    [sf, cornerLf, cornerPrice, wallPrep.pricePerSf],
+      }, pricing),
+    [sf, cornerLf, cornerPrice, wallPrep.pricePerSf, pricing],
   );
 
   const reset = () => {
@@ -195,12 +200,12 @@ export function VeneerCalculatorDialog({
             ) : null}
             <div className="flex justify-between">
               <span className="text-muted-foreground">
-                Overhead ({currency(OVERHEAD_PER_DAY)} × {result.days || 0} {result.days === 1 ? "day" : "days"}, 1 day per {SF_PER_OVERHEAD_DAY} SF)
+                Overhead ({currency(overheadRate)} × {result.days || 0} {result.days === 1 ? "day" : "days"}, 1 day per {SF_PER_OVERHEAD_DAY} SF)
               </span>
               <span className="font-medium tabular-nums">{currency(result.overhead)}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-muted-foreground">Profit ({Math.round(PROFIT_MARKUP * 100)}%)</span>
+              <span className="text-muted-foreground">Profit ({markupPct}%)</span>
               <span className="font-medium tabular-nums">{currency(result.markup)}</span>
             </div>
           </div>

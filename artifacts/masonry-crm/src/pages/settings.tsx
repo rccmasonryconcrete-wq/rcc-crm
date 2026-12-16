@@ -15,6 +15,7 @@ import { apiGet, apiSend } from "@/lib/api";
 import { updateCurrentCompanyEmailIdentity } from "@workspace/api-client-react";
 import { UserPlus, KeyRound } from "lucide-react";
 import { BillingCard } from "@/components/billing-card";
+import { PricingCard } from "@/components/pricing-card";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -1520,6 +1521,8 @@ export default function Settings() {
           </Button>
         </form>
       </div>
+
+      <PricingCard />
 
       <div className="rounded-xl border bg-card p-6 space-y-4">
         <div className="flex items-center gap-3">

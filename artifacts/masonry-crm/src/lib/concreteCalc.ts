@@ -1,3 +1,4 @@
+import { overheadPerDay as companyOverhead, markupRate, type CompanyPricing } from "./companyPricing";
 // Pure pricing math for the concrete calculator. Extracted from
 // concrete-calculator-dialog.tsx so the formulas can be unit-tested and a
 // future rate change can't silently break pricing.
@@ -108,14 +109,14 @@ export function calculateConcrete({
   psiAdjustPerSf,
   additivesPerSf,
   days,
-}: ConcreteCalcInput): ConcreteCalcResult {
+}: ConcreteCalcInput, pricing?: CompanyPricing): ConcreteCalcResult {
   const adjustmentPerSf = psiAdjustPerSf + additivesPerSf;
   const effectivePerSf = typePerSf + adjustmentPerSf;
   const baseCost = sf * typePerSf;
   const adjustments = sf * adjustmentPerSf;
-  const overhead = OVERHEAD_PER_DAY * days;
+  const overhead = companyOverhead(pricing, OVERHEAD_PER_DAY) * days;
   const subtotal = baseCost + adjustments + overhead;
-  const markup = subtotal * PROFIT_MARKUP;
+  const markup = subtotal * markupRate(pricing, PROFIT_MARKUP);
   const total = subtotal + markup;
   const yards = (sf * thicknessFt) / 27;
   return { baseCost, adjustments, overhead, subtotal, markup, total, yards, effectivePerSf };

@@ -69,6 +69,7 @@ import {
   applyAddCompaniesThresholdSettings,
   applyAddCompaniesSubPayoutPercent,
   applyAddCompaniesSubscription,
+  applyAddCompaniesCalculatorPricing,
 } from "./lib/startupMigrations";
 
 async function backfillCompanyId() {
@@ -810,6 +811,9 @@ async function runStartupBackfills() {
   );
   await runStep("addCompaniesSubscription", () =>
     runOnce("add_companies_subscription", () => applyAddCompaniesSubscription()),
+  );
+  await runStep("addCompaniesCalculatorPricing", () =>
+    runOnce("add_companies_calculator_pricing", () => applyAddCompaniesCalculatorPricing()),
   );
 
 }

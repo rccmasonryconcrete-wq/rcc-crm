@@ -1,3 +1,4 @@
+import { overheadPerDay as companyOverhead, markupRate, type CompanyPricing } from "./companyPricing";
 // Pure pricing math for the tuck point calculator. Extracted from
 // tuck-point-calculator-dialog.tsx so the formulas can be unit-tested and a
 // future rate change can't silently break pricing.
@@ -66,7 +67,7 @@ export function lintelOverheadDays(lintelUnits: number): number {
   return Math.ceil(lintelUnits / LINTEL_GROUP_SIZE) * LINTEL_DAYS_PER_GROUP;
 }
 
-export function computeTuckPointPricing(input: TuckPointInput): TuckPointResult {
+export function computeTuckPointPricing(input: TuckPointInput, pricing?: CompanyPricing): TuckPointResult {
   const sf = Math.max(0, input.sf || 0);
   const brick = Math.max(0, Math.floor(input.brick || 0));
   const boomDays = input.boomLift ? Math.max(0, Math.floor(input.boomDays || 0)) : 0;
@@ -91,8 +92,8 @@ export function computeTuckPointPricing(input: TuckPointInput): TuckPointResult 
   const baseDays =
     nonLintelSubtotal <= 0 ? 0 : Math.max(1, Math.ceil(nonLintelSubtotal / OVERHEAD_DAY_STEP));
   const days = baseDays + lintelOverheadDays(lintelUnits);
-  const overhead = OVERHEAD_PER_DAY * days;
-  const markup = (subtotal + overhead) * PROFIT_MARKUP;
+  const overhead = companyOverhead(pricing, OVERHEAD_PER_DAY) * days;
+  const markup = (subtotal + overhead) * markupRate(pricing, PROFIT_MARKUP);
   const total = subtotal + overhead + markup;
 
   return {

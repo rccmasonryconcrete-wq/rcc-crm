@@ -3,6 +3,9 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import "@testing-library/jest-dom/vitest";
 import { BlockBrickCalculatorDialog } from "./block-brick-calculator-dialog";
 
+// Company pricing is fetched separately; use the built-in defaults here.
+vi.mock("@/hooks/use-company-pricing", () => ({ useCompanyPricing: () => undefined }));
+
 const AI_ESTIMATE = {
   mortarBags: 14,
   days: 3,

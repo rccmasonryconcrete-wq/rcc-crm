@@ -124,3 +124,18 @@ describe("edge cases", () => {
     expect(r.subtotal).toBe(100 * LABOR_PER_SF);
   });
 });
+
+describe("company pricing", () => {
+  it("uses the company's overhead and markup when set", () => {
+    const base = {
+      sqft: 100, materialPricePerSqft: 0, footingsEnabled: false, footingLf: 0,
+      houseWrapEnabled: false, capsEnabled: false, capLf: 0, mortarBags: 0, days: 2,
+    };
+    const def = calculateBlockBrick(base);
+    const custom = calculateBlockBrick(base, { overheadPerDay: 500, markupPercent: 10 });
+    expect(def.overhead).toBe(1500);
+    expect(custom.overhead).toBe(1000);
+    expect(custom.markup).toBeCloseTo(custom.subtotal * 0.1);
+    expect(calculateBlockBrick(base, { overheadPerDay: null }).overhead).toBe(1500);
+  });
+});

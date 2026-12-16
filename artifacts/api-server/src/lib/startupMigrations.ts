@@ -498,6 +498,15 @@ export async function applyAddCompaniesSubPayoutPercent(): Promise<void> {
   );
 }
 
+// Per-company estimating calculator pricing (NULL = built-in defaults).
+export async function applyAddCompaniesCalculatorPricing(): Promise<void> {
+  await pool.query(
+    `ALTER TABLE companies ADD COLUMN IF NOT EXISTS overhead_per_day integer;
+     ALTER TABLE companies ADD COLUMN IF NOT EXISTS markup_percent integer;
+     ALTER TABLE companies ADD COLUMN IF NOT EXISTS crew_rate_per_hour integer;`,
+  );
+}
+
 // CRM subscription columns. Every company that exists when this first runs
 // is marked "exempt" (the owner's own companies never pay); companies
 // created afterwards start a 14-day trial.

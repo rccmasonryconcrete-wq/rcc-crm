@@ -41,6 +41,7 @@ import brandingRouter from "./branding";
 import jobRequestsRouter from "./job-requests";
 import invoiceFolderRouter, { invoiceFolderRewriteMiddleware } from "./invoice-folder";
 import billingRouter from "./billing";
+import companyPricingRouter from "./company-pricing";
 import { subscriptionGate } from "../middlewares/subscriptionGate";
 
 const router: IRouter = Router();
@@ -118,5 +119,6 @@ router.use(payrollRouter);
 router.use(timesheetsRouter);
 router.use(certifiedPayrollRouter);
 router.use(marketingRouter);
+router.use(companyPricingRouter);
 
 export default router;

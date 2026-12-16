@@ -1,3 +1,4 @@
+import { overheadPerDay as companyOverhead, markupRate, type CompanyPricing } from "./companyPricing";
 // Pure pricing math for the Block/Brick wall calculator. The AI endpoint
 // supplies the two estimated quantities (60 lb mortar bags and job days);
 // everything else here is deterministic so the formulas can be unit-tested
@@ -51,7 +52,7 @@ export interface BlockBrickCalcResult {
 
 const clamp0 = (n: number) => (Number.isFinite(n) && n > 0 ? n : 0);
 
-export function calculateBlockBrick(input: BlockBrickCalcInput): BlockBrickCalcResult {
+export function calculateBlockBrick(input: BlockBrickCalcInput, pricing?: CompanyPricing): BlockBrickCalcResult {
   const sqft = clamp0(input.sqft);
   const price = clamp0(input.materialPricePerSqft);
   const footingLf = clamp0(input.footingLf);
@@ -65,9 +66,9 @@ export function calculateBlockBrick(input: BlockBrickCalcInput): BlockBrickCalcR
   const houseWrap = input.houseWrapEnabled ? (sqft / 100) * HOUSE_WRAP_PER_100_SF : 0;
   const caps = input.capsEnabled ? capLf * CAP_PER_LF : 0;
   const mortar = bags * MORTAR_BAG_PRICE;
-  const overhead = days * OVERHEAD_PER_DAY;
+  const overhead = days * companyOverhead(pricing, OVERHEAD_PER_DAY);
   const subtotal = materials + labor + footings + houseWrap + caps + mortar + overhead;
-  const markup = subtotal * PROFIT_MARKUP;
+  const markup = subtotal * markupRate(pricing, PROFIT_MARKUP);
   const total = subtotal + markup;
   return { materials, labor, footings, houseWrap, caps, mortar, overhead, subtotal, markup, total };
 }

@@ -1,4 +1,6 @@
 import { useMemo, useState } from "react";
+import { useCompanyPricing } from "@/hooks/use-company-pricing";
+import { overheadPerDay as companyOverhead, markupRate } from "@/lib/companyPricing";
 import { Calculator, Plus } from "lucide-react";
 import {
   Dialog,
@@ -23,6 +25,7 @@ import {
   PSI_OPTIONS,
   ADDITIVES,
   OVERHEAD_PER_DAY,
+  PROFIT_MARKUP,
   OVERHEAD_DAY_STEP,
   autoDaysForWork,
   concreteWorkValue,
@@ -76,6 +79,9 @@ export function ConcreteCalculatorDialog({
   const autoDays = autoDaysForWork(workValue);
   const days = daysEdited ? Math.max(0, Number(daysText) || 0) : autoDays;
 
+  const pricing = useCompanyPricing(open);
+  const overheadRate = companyOverhead(pricing, OVERHEAD_PER_DAY);
+  const markupPct = Math.round(markupRate(pricing, PROFIT_MARKUP) * 100);
   const result = useMemo(
     () =>
       calculateConcrete({
@@ -85,8 +91,8 @@ export function ConcreteCalculatorDialog({
         psiAdjustPerSf: psi.adjustPerSf,
         additivesPerSf,
         days,
-      }),
-    [sf, days, type.pricePerSf, type.thicknessFt, psi.adjustPerSf, additivesPerSf],
+      }, pricing),
+    [sf, days, type.pricePerSf, type.thicknessFt, psi.adjustPerSf, additivesPerSf, pricing],
   );
 
   const toggleAdditive = (key: AdditiveKey) => {
@@ -274,11 +280,11 @@ export function ConcreteCalculatorDialog({
               </div>
             ))}
             <div className="flex justify-between">
-              <span className="text-muted-foreground">Overhead ({currency(OVERHEAD_PER_DAY)} × {days || 0} days)</span>
+              <span className="text-muted-foreground">Overhead ({currency(overheadRate)} × {days || 0} days)</span>
               <span className="font-medium tabular-nums">{currency(result.overhead)}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-muted-foreground">Profit markup (20%)</span>
+              <span className="text-muted-foreground">Profit markup ({markupPct}%)</span>
               <span className="font-medium tabular-nums">{currency(result.markup)}</span>
             </div>
           </div>
