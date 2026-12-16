@@ -20,6 +20,14 @@ import { HeroWorkflowDiagram } from "../components/landing/HeroWorkflowDiagram";
 import { EstimateCalculatorDiagram } from "../components/landing/EstimateCalculatorDiagram";
 import { CrewPortalDiagram } from "../components/landing/CrewPortalDiagram";
 
+// "Start free trial" opens the new-company signup (the portal chooser's
+// "New Company" option). A full page load lets the auth provider pick it up.
+function startTrial(e: React.MouseEvent<HTMLAnchorElement>) {
+  e.preventDefault();
+  try { sessionStorage.setItem("portalChoice", "setup"); } catch { /* private mode */ }
+  window.location.href = import.meta.env.BASE_URL || "/";
+}
+
 function FadeIn({ 
   children, 
   delay = 0, 
@@ -107,6 +115,7 @@ export default function Landing() {
         <div className="hidden md:flex items-center gap-8 font-medium">
           <a href="#features" className="text-muted-foreground hover:text-foreground transition-colors">Features</a>
           <a href="#platform" className="text-muted-foreground hover:text-foreground transition-colors">Platform</a>
+          <a href="#pricing" className="text-muted-foreground hover:text-foreground transition-colors">Pricing</a>
           <Link href="/login" className="bg-foreground text-background hover:bg-foreground/90 px-5 py-2.5 rounded-md font-semibold transition-colors shadow-sm" data-testid="link-login">
             Log in
           </Link>
@@ -126,6 +135,7 @@ export default function Landing() {
         <div className="md:hidden fixed top-[73px] left-0 w-full bg-background border-b border-border z-40 px-6 py-4 flex flex-col gap-4 shadow-elevated">
           <a href="#features" className="text-foreground font-medium py-2" onClick={() => setMobileMenuOpen(false)}>Features</a>
           <a href="#platform" className="text-foreground font-medium py-2" onClick={() => setMobileMenuOpen(false)}>Platform</a>
+          <a href="#pricing" className="text-foreground font-medium py-2" onClick={() => setMobileMenuOpen(false)}>Pricing</a>
           <Link href="/login" className="bg-foreground text-background text-center py-3 rounded-md font-semibold" onClick={() => setMobileMenuOpen(false)}>
             Log in
           </Link>
@@ -306,6 +316,48 @@ export default function Landing() {
             <FadeIn direction="left" className="relative">
               <div className="aspect-square md:aspect-[4/3] lg:aspect-square relative">
                 <CrewPortalDiagram />
+              </div>
+            </FadeIn>
+          </div>
+        </section>
+
+        {/* PRICING */}
+        <section id="pricing" className="py-24 px-6 md:px-12 bg-secondary/30 border-y border-border">
+          <div className="max-w-xl mx-auto text-center">
+            <FadeIn>
+              <h2 className="text-3xl md:text-5xl font-bold mb-4 text-foreground">One simple price</h2>
+              <p className="text-lg text-muted-foreground mb-10">Everything included. No per-feature upsells. Cancel anytime.</p>
+            </FadeIn>
+            <FadeIn delay={0.1}>
+              <div className="rounded-2xl border bg-card p-8 shadow-sm text-left">
+                <div className="flex items-baseline gap-2 justify-center">
+                  <span className="text-5xl font-bold text-foreground">$19</span>
+                  <span className="text-muted-foreground">/ month</span>
+                </div>
+                <p className="text-center text-sm text-muted-foreground mt-2">14-day free trial. No card needed to start.</p>
+                <ul className="mt-8 space-y-3 text-sm">
+                  {[
+                    "Leads, quotes with e-signature, jobs and invoices",
+                    "Scheduling calendar and crew app (English & Spanish)",
+                    "Customer portal to sign quotes and view invoices",
+                    "Timesheets, payroll and P&L reports",
+                    "Masonry & concrete estimating calculators",
+                  ].map((item) => (
+                    <li key={item} className="flex gap-3 items-start">
+                      <CheckCircle2 className="w-5 h-5 text-primary shrink-0" />
+                      <span className="text-foreground">{item}</span>
+                    </li>
+                  ))}
+                </ul>
+                <a
+                  href={`${import.meta.env.BASE_URL}`}
+                  onClick={startTrial}
+                  className="mt-8 w-full inline-flex items-center justify-center gap-2 bg-primary text-primary-foreground hover:bg-primary/90 px-8 py-4 rounded-md font-semibold text-lg shadow-md"
+                  data-testid="link-start-trial"
+                >
+                  Start free trial
+                  <ArrowRight className="w-5 h-5" />
+                </a>
               </div>
             </FadeIn>
           </div>
