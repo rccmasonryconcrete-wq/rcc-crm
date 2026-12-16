@@ -25,7 +25,6 @@ import {
   TrendingDown,
   TrendingUp,
 } from "lucide-react";
-import PayrollTab from "./payroll-tab";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -424,9 +423,6 @@ export default function PlReports() {
               <Badge variant="secondary" className="ml-1 text-xs rounded-full h-5 min-w-5 px-1.5">{balanceSheets.length}</Badge>
             )}
           </TabsTrigger>
-          <TabsTrigger value="payroll" className="rounded-lg gap-2 text-sm data-[state=active]:bg-background data-[state=active]:shadow-sm">
-            <DollarSign className="h-4 w-4" /> {t("payroll.tab")}
-          </TabsTrigger>
         </TabsList>
         </div>
 
@@ -458,10 +454,6 @@ export default function PlReports() {
           ) : (
             <div className="space-y-3">{balanceSheets?.map(s => <BsCard key={s.id} sheet={s} />)}</div>
           )}
-        </TabsContent>
-
-        <TabsContent value="payroll">
-          <PayrollTab />
         </TabsContent>
       </Tabs>
     </motion.div>

@@ -105,11 +105,8 @@ const adminNavigation: NavEntry[] = [
     icon: Landmark,
     children: [
       { name: "Invoices", nameKey: "nav.invoices", href: "/invoices", icon: Receipt },
-      { name: "Bookkeeping", nameKey: "nav.bookkeeping", href: "/bookkeeping", icon: BookOpen },
-      { name: "P&L Reports", nameKey: "nav.plReports", href: "/pl-reports", icon: BarChart3 },
-      { name: "Payroll", nameKey: "nav.payroll", href: "/payroll", icon: DollarSign },
-      { name: "Timesheets", nameKey: "nav.timesheets", href: "/timesheets", icon: Clock3 },
-      { name: "Tax Information", nameKey: "nav.taxInfo", href: "/tax-information", icon: ReceiptIcon },
+      { name: "Reports", nameKey: "nav.reports", href: "/reports", icon: BarChart3 },
+      { name: "Team Pay", nameKey: "nav.teamPay", href: "/team-pay", icon: DollarSign },
     ],
   },
   {

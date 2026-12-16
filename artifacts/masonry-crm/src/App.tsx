@@ -26,7 +26,6 @@ import InvoiceFolder from "@/pages/invoice-folder";
 import Schedule from "@/pages/schedule";
 import Portal from "@/pages/portal";
 import Workers from "@/pages/workers";
-import Bookkeeping from "@/pages/bookkeeping";
 import WorkerPortalLogin from "@/pages/worker-portal";
 import WorkerDashboard from "@/pages/worker-dashboard";
 import WorkerLeadDetail from "@/pages/worker-lead-detail";
@@ -40,10 +39,8 @@ import WorkerPMClients from "@/pages/worker-pm-clients";
 import WorkerPMOperations from "@/pages/worker-pm-operations";
 import WorkerPMWorkers from "@/pages/worker-pm-workers";
 import Reminders from "@/pages/reminders";
-import PlReports from "@/pages/pl-reports";
-import PayrollTab from "@/pages/payroll-tab";
-import TimesheetsPage from "@/pages/timesheets";
-import TaxInformation from "@/pages/tax-information";
+import Reports from "@/pages/reports";
+import TeamPay from "@/pages/team-pay";
 import EmployeeApply from "@/pages/employee-apply";
 import CreateCompany from "@/pages/create-company";
 import Operations from "@/pages/operations";
@@ -159,14 +156,16 @@ function AdminRouter({ isPm = false }: { isPm?: boolean }) {
         <Route path="/invoices/:invoiceId/folder" component={InvoiceFolder} />
 
         <Route path="/schedule" component={Schedule} />
-        {!isPm && <Route path="/bookkeeping" component={Bookkeeping} />}
+        {!isPm && <Route path="/reports" component={Reports} />}
+        {!isPm && <Route path="/team-pay" component={TeamPay} />}
+        {!isPm && <Route path="/bookkeeping">{() => <RedirectTo to="/reports?tab=bookkeeping" />}</Route>}
         {!isPm && <Route path="/workers" component={Workers} />}
         {!isPm && <Route path="/job-requests" component={JobRequests} />}
         <Route path="/reminders" component={Reminders} />
-        {!isPm && <Route path="/pl-reports" component={PlReports} />}
-        {!isPm && <Route path="/payroll" component={PayrollTab} />}
-        {!isPm && <Route path="/timesheets" component={TimesheetsPage} />}
-        {!isPm && <Route path="/tax-information" component={TaxInformation} />}
+        {!isPm && <Route path="/pl-reports">{() => <RedirectTo to="/reports?tab=pl" />}</Route>}
+        {!isPm && <Route path="/payroll">{() => <RedirectTo to="/team-pay?tab=payroll" />}</Route>}
+        {!isPm && <Route path="/timesheets">{() => <RedirectTo to="/team-pay?tab=timesheets" />}</Route>}
+        {!isPm && <Route path="/tax-information">{() => <RedirectTo to="/reports?tab=tax" />}</Route>}
         <Route path="/create-quote" component={CreateQuote} />
         <Route path="/edit-quote/:id" component={EditQuote} />
         <Route path="/view-quote/:id" component={ViewQuote} />
