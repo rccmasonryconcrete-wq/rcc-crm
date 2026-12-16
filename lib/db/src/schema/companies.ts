@@ -61,6 +61,17 @@ export const companiesTable = pgTable("companies", {
   //     drives the unpaid-invoice alert sweep, falling back to env DEFAULT 14)
   awaitingQuoteDays: integer("awaiting_quote_days").notNull().default(2),
   overdueInvoiceDays: integer("overdue_invoice_days").notNull().default(14),
+  // Subscription billing (Stripe). Companies that existed before billing
+  // was added are marked billing_exempt so they keep full access for free.
+  // New companies get access while their subscription is trialing, active
+  // or past_due (the 5-day retry window); canceled/unpaid/none = locked.
+  billingExempt: boolean("billing_exempt").notNull().default(false),
+  stripeCustomerId: text("stripe_customer_id"),
+  stripeSubscriptionId: text("stripe_subscription_id"),
+  subscriptionStatus: text("subscription_status"),
+  subscriptionTrialEndsAt: timestamp("subscription_trial_ends_at"),
+  subscriptionCurrentPeriodEnd: timestamp("subscription_current_period_end"),
+  subscriptionCancelAtPeriodEnd: boolean("subscription_cancel_at_period_end").notNull().default(false),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });

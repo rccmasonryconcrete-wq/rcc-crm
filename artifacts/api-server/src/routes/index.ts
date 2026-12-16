@@ -39,6 +39,7 @@ import certifiedPayrollRouter from "./certified-payroll";
 import marketingRouter from "./marketing";
 import brandingRouter from "./branding";
 import jobRequestsRouter from "./job-requests";
+import billingRouter, { requireActiveSubscription } from "./billing";
 import invoiceFolderRouter, { invoiceFolderRewriteMiddleware } from "./invoice-folder";
 
 const router: IRouter = Router();
@@ -71,6 +72,12 @@ router.use(brandingRouter);
 router.use(aiRouter);
 
 router.use(requireAuth);
+
+// Billing pages stay reachable for locked-out companies; everything after
+// the subscription gate needs an active (or trialing / retrying) plan once
+// Stripe billing is switched on.
+router.use(billingRouter);
+router.use(requireActiveSubscription);
 
 router.use(signingPrivateRouter);
 router.use(requestInfoPrivateRouter);

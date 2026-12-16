@@ -41,6 +41,7 @@ import {
   applyAddCompaniesGoogleReviewLink,
   applyAddIdempotencyKeys,
   applyCompaniesMigration,
+  applyAddCompaniesBilling,
   applyRemoveSharedEmployeePin,
   applyEstimateCountersMigration,
   applyInvoiceCountersMigration,
@@ -417,6 +418,8 @@ async function runStartupBackfills() {
   await runStep("addCompaniesEmail", () => runOnce("add_companies_email", () => applyAddCompaniesEmail()));
   await runStep("addCompaniesAutoJobReminderSettings", () => runOnce("add_companies_auto_job_reminder_settings", () => applyAddCompaniesAutoJobReminderSettings()));
   await runStep("addCompaniesInsuranceDocs", () => runOnce("add_companies_insurance_docs", () => applyAddCompaniesInsuranceDocs()));
+  // Subscription billing columns; existing companies become billing-exempt.
+  await runStep("addCompaniesBilling", () => runOnce("add_companies_billing", () => applyAddCompaniesBilling()));
   await runStep("addCompaniesLogoUrl", () => runOnce("add_companies_logo_url", () => applyAddCompaniesLogoUrl()));
   await runStep("addCompaniesGoogleReviewLink", () => runOnce("add_companies_google_review_link", () => applyAddCompaniesGoogleReviewLink()));
   // Adds the idempotency_key columns + partial unique indexes on

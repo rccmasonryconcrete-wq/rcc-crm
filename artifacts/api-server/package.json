@@ -28,6 +28,7 @@
     "openid-client": "^6.8.2",
     "pdfkit": "^0.18.0",
     "sharp": "^0.34.5",
+    "stripe": "^17.7.0",
     "zod": "catalog:"
   },
   "devDependencies": {

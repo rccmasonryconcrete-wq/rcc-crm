@@ -61,6 +61,7 @@ import AuditLog from "@/pages/audit-log";
 import Marketing from "@/pages/marketing";
 import JobRequests from "@/pages/job-requests";
 import Landing from "@/pages/landing";
+import Billing, { useBillingStatus } from "@/pages/billing";
 
 function RedirectTo({ to }: { to: string }) {
   const [, setLocation] = useLocation();
@@ -128,6 +129,18 @@ const queryClient = new QueryClient({
   }
 });
 
+// When subscription billing is on and this company's plan isn't active,
+// show the Billing page instead of the app (the API refuses the other
+// office endpoints anyway). Billing-exempt companies never see this.
+function BillingGate({ children }: { children: React.ReactNode }) {
+  const { data } = useBillingStatus();
+  const [location] = useLocation();
+  if (data && data.enabled && !data.hasAccess && location !== "/billing") {
+    return <Billing locked />;
+  }
+  return <>{children}</>;
+}
+
 function AdminRouter({ isPm = false }: { isPm?: boolean }) {
   // PMs / foremen share the admin router but lose access to Accounting
   // (Bookkeeping, P&L Reports, Payroll, Tax Information), Workers, and
@@ -137,8 +150,10 @@ function AdminRouter({ isPm = false }: { isPm?: boolean }) {
   // requireAdmin on the server.
   return (
     <Layout mode={isPm ? "foreman" : "admin"}>
+      <BillingGate>
       <Switch>
         <Route path="/" component={Dashboard} />
+        <Route path="/billing">{() => <Billing />}</Route>
         <Route path="/operations" component={Operations} />
         <Route path="/clients" component={Clients} />
         <Route path="/jobs">{() => <Jobs mode="scheduled" />}</Route>
@@ -190,6 +205,7 @@ function AdminRouter({ isPm = false }: { isPm?: boolean }) {
         <Route path="/login">{() => <RedirectTo to="/" />}</Route>
         <Route component={NotFound} />
       </Switch>
+      </BillingGate>
     </Layout>
   );
 }

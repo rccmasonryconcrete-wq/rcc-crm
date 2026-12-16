@@ -35,3 +35,12 @@ services:
         sync: false
       - key: ANTHROPIC_API_KEY     # optional: AI features
         sync: false
+      # Subscription billing (Stripe). Billing stays off until these are set.
+      - key: STRIPE_SECRET_KEY     # sk_test_... (Sandbox) or sk_live_...
+        sync: false
+      - key: STRIPE_PRICE_ID       # price_... of the $19/month plan
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET # whsec_... from the webhook endpoint
+        sync: false
+      - key: ALLOW_PUBLIC_COMPANY_SIGNUP  # set to true when you're ready for new contractors to sign up
+        sync: false
