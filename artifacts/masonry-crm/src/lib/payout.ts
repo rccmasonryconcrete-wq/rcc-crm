@@ -3,6 +3,7 @@
 // `@/lib/payout` imports keep working.
 export {
   WORKER_PAYOUT_RATE,
+  DEFAULT_SUB_PAYOUT_PERCENT,
   suggestedWorkerPayout,
   workerPayoutFromEstimatedValue,
   resolveWorkerPayout,

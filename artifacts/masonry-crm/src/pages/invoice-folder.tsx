@@ -12,6 +12,7 @@ import {
 import { invalidateCustomerData } from "@/lib/queryInvalidation";
 import { useT, getCurrentLocale, translate } from "@/lib/i18n";
 import { suggestedWorkerPayout } from "@/lib/payout";
+import { useSubPayoutPercent } from "@/hooks/use-sub-payout-percent";
 import { PageHeader } from "@/components/layout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -232,6 +233,7 @@ export default function InvoiceFolder() {
   const [, setLocation] = useLocation();
   const invoiceId = params ? Number(params.invoiceId) : NaN;
   const validId = Number.isFinite(invoiceId) && invoiceId > 0;
+  const subPayoutPercent = useSubPayoutPercent();
 
   const t = useT();
   const { toast } = useToast();
@@ -296,7 +298,7 @@ export default function InvoiceFolder() {
   );
 
   const subPayoutBase = lead?.estimatedValue ?? null;
-  const subPayout = subPayoutBase != null ? suggestedWorkerPayout(Number(subPayoutBase)) : null;
+  const subPayout = subPayoutBase != null ? suggestedWorkerPayout(Number(subPayoutBase), subPayoutPercent) : null;
 
   function refreshAll() {
     refetchFolder();

@@ -114,3 +114,18 @@ describe("resolveWorkerPayout", () => {
     expect(resolveWorkerPayout("abc", "xyz")).toBeNull();
   });
 });
+
+describe("company payout percent", () => {
+  it("uses the company's percent when given", () => {
+    expect(suggestedWorkerPayout(10000, 70)).toBe(7000);
+    expect(workerPayoutFromEstimatedValue("10000", 50)).toBe(5000);
+    expect(resolveWorkerPayout(null, "10000", 50)).toBe(5000);
+  });
+  it("falls back to 61% for a missing or invalid percent", () => {
+    expect(suggestedWorkerPayout(10000, null)).toBe(6100);
+    expect(suggestedWorkerPayout(10000, 150)).toBe(6100);
+  });
+  it("a stored payout still wins over the percent", () => {
+    expect(resolveWorkerPayout("1234", "10000", 50)).toBe(1234);
+  });
+});

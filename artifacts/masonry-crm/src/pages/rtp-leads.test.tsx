@@ -403,7 +403,7 @@ describe("RTP checklist card — job grouping", () => {
     const cards = document.querySelectorAll('[data-testid^="card-rtp-"]');
     expect(cards.length).toBe(1);
     // Both RCC numbers appear on the single merged card header.
-    expect(screen.getByText(/RCC# 1001, 1002/)).toBeInTheDocument();
+    expect(screen.getByText(/#1001, 1002/)).toBeInTheDocument();
     // The multi-quote count badge is shown.
     expect(screen.getByText("2 quotes")).toBeInTheDocument();
   });

@@ -19,7 +19,7 @@ import {
 } from "@workspace/api-client-react";
 import { invalidateCustomerData } from "@/lib/queryInvalidation";
 import { apiErrorBody } from "@/lib/api-errors";
-import { suggestedWorkerPayout } from "@/lib/payout";
+import { suggestedWorkerPayout, DEFAULT_SUB_PAYOUT_PERCENT } from "@/lib/payout";
 import { useT, getCurrentLocale, translate } from "@/lib/i18n";
 import { statusAfterReschedule } from "@/lib/jobStatus";
 import { PageHeader } from "@/components/layout";
@@ -199,7 +199,7 @@ interface FolderResponse {
   estimateId: number | null;
   documents: JobDoc[];
   photos: Photo[];
-  sub: { payoutBase: number | null; payout: number | null; storedPayout?: number | null };
+  sub: { payoutBase: number | null; payout: number | null; storedPayout?: number | null; payoutPercent?: number | null };
   updatedAt: string;
 }
 interface JobRow extends FolderJob {
@@ -360,12 +360,14 @@ export default function JobFolder() {
   );
 
   // Server-resolved payout: an explicit admin-set lead payout wins, else the
-  // suggested 61% of the (always price-synced) estimated value. Recompute the
-  // suggestion locally too so the edit UI can show it next to a custom value.
+  // company's suggested percent (Settings, default 61%) of the (always
+  // price-synced) estimated value. Recompute the suggestion locally too so the
+  // edit UI can show it next to a custom value.
   const subPayoutBase = job?.leadEstimatedValue
     ? Number(job.leadEstimatedValue)
     : null;
-  const suggestedSubPayout = subPayoutBase != null ? suggestedWorkerPayout(subPayoutBase) : null;
+  const subPayoutPercent = folder?.sub?.payoutPercent ?? DEFAULT_SUB_PAYOUT_PERCENT;
+  const suggestedSubPayout = subPayoutBase != null ? suggestedWorkerPayout(subPayoutBase, subPayoutPercent) : null;
   const storedSubPayout = folder?.sub?.storedPayout ?? null;
   const subPayout = folder?.sub?.payout ?? storedSubPayout ?? suggestedSubPayout;
 
@@ -1493,7 +1495,7 @@ export default function JobFolder() {
                   {storedSubPayout != null && suggestedSubPayout != null && storedSubPayout !== suggestedSubPayout
                     ? `Custom amount (suggested: ${formatCurrency(suggestedSubPayout)}). Updates automatically if the quote price changes.`
                     : subPayoutBase != null
-                      ? `Quote price (${formatCurrency(subPayoutBase)}) minus RCC's 25% profit and 14% overhead. Follows the quote if the price changes.`
+                      ? t("jobf.subPayoutAutoNote", { price: formatCurrency(subPayoutBase), percent: String(subPayoutPercent) })
                       : "Follows the quote price automatically."}
                 </div>
               </div>

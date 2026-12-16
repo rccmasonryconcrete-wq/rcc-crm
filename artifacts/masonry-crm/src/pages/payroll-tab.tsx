@@ -2,6 +2,7 @@ import { useState, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient, useInfiniteQuery } from "@tanstack/react-query";
 import { useT, useLocaleFormatters, getCurrentLocale, translate } from "@/lib/i18n";
 import { suggestedWorkerPayout } from "@/lib/payout";
+import { useSubPayoutPercent } from "@/hooks/use-sub-payout-percent";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -135,6 +136,7 @@ export default function PayrollTab() {
   const [rateOverride, setRateOverride] = useState("");
   const [selectedJobId, setSelectedJobId] = useState<string>("");
   const [gross1099, setGross1099] = useState("");
+  const subPayoutPercent = useSubPayoutPercent();
   const [payDate, setPayDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [notes, setNotes] = useState("");
 
@@ -792,7 +794,7 @@ export default function PayrollTab() {
                   // leave the field editable so the office can override.
                   const j = selectedWorker?.unpaidJobs.find(x => String(x.id) === e.target.value);
                   const tv = j?.totalValue ? parseFloat(j.totalValue) : 0;
-                  if (tv > 0) setGross1099(suggestedWorkerPayout(tv).toFixed(2));
+                  if (tv > 0) setGross1099(suggestedWorkerPayout(tv, subPayoutPercent).toFixed(2));
                   else setGross1099("");
                 }}
                 className="mt-1 w-full h-10 rounded-xl border border-input bg-background px-3 text-sm"

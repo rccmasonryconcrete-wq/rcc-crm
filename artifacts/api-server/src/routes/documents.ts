@@ -14,6 +14,7 @@ import { expectedUpdatedAtZ } from "@workspace/api-zod";
 import { validateBody } from "../lib/validateBody";
 import { paramString } from "../lib/requireString";
 import { suggestedWorkerPayout, resolveWorkerPayout } from "@workspace/payout";
+import { getCompanySubPayoutPercent } from "../lib/payout";
 import { fetchJobFolderCore } from "../lib/jobFolder";
 import { generateWorkOrderPdf } from "../lib/workOrderPdf";
 
@@ -137,7 +138,8 @@ router.get("/jobs/:jobId/folder", async (req, res) => {
     const storedPayout = lead?.payout != null && Number.isFinite(Number(lead.payout))
       ? Math.round(Number(lead.payout) * 100) / 100
       : null;
-    const subPayout = resolveWorkerPayout(lead?.payout ?? null, lead?.estimatedValue ?? null);
+    const subPayoutPercent = await getCompanySubPayoutPercent(companyId);
+    const subPayout = resolveWorkerPayout(lead?.payout ?? null, lead?.estimatedValue ?? null, subPayoutPercent);
 
     // Pre-warm Drive folder so first upload doesn't pay create-folder cost.
     getJobFolderId(lead?.rccNumber ?? null, job.title).catch(() => {});
@@ -187,7 +189,7 @@ router.get("/jobs/:jobId/folder", async (req, res) => {
       estimateId: core.estimateId,
       documents: docs,
       photos,
-      sub: { payoutBase: subPayoutBase, payout: subPayout, storedPayout },
+      sub: { payoutBase: subPayoutBase, payout: subPayout, storedPayout, payoutPercent: subPayoutPercent },
       updatedAt: job.updatedAt.toISOString(),
     });
   } catch (err) {
@@ -281,7 +283,8 @@ router.get("/jobs/:jobId/work-order.pdf", async (req, res) => {
       subcontractorName = worker?.name ?? null;
     }
 
-    const subPayout = resolveWorkerPayout(lead?.payout ?? null, lead?.estimatedValue ?? null);
+    const subPayoutPercent = await getCompanySubPayoutPercent(companyId);
+    const subPayout = resolveWorkerPayout(lead?.payout ?? null, lead?.estimatedValue ?? null, subPayoutPercent);
 
     const jobAddress = [job.address, job.city, job.state].filter(Boolean).join(", ")
       || lead?.address

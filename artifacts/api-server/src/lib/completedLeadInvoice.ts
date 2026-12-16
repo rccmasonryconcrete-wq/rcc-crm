@@ -1,7 +1,7 @@
 import { db, leadsTable, estimatesTable, invoicesTable, jobsTable, notificationsTable } from "@workspace/db";
 import { eq, and, sql, desc } from "drizzle-orm";
 import { nextInvoiceNumber } from "./invoiceNumber";
-import { resolveWorkerPayout } from "./payout";
+import { resolveWorkerPayout, getCompanySubPayoutPercent } from "./payout";
 
 type Database = typeof db;
 type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -90,7 +90,7 @@ export async function createDraftInvoiceForCompletedLead(
         and(
           eq(jobsTable.clientId, completedClientId),
           eq(jobsTable.companyId, companyId),
-          sql`${jobsTable.title} LIKE ${"RCC #" + existingLead.rccNumber + "%"}`,
+          sql`(${jobsTable.title} LIKE ${"RCC #" + existingLead.rccNumber + "%"} OR ${jobsTable.title} LIKE ${"#" + existingLead.rccNumber + " %"})`,
         ),
       )
       .orderBy(desc(jobsTable.createdAt))
@@ -229,11 +229,15 @@ export async function createDraftInvoiceForCompletedLead(
   // overhead). Skipped
   // when no usable amount can be resolved (no estimate / zero payout) so the
   // office isn't pinged with a meaningless "$0.00 due".
-  const payout = resolveWorkerPayout(existingLead.payout, existingLead.estimatedValue);
+  const payout = resolveWorkerPayout(
+    existingLead.payout,
+    existingLead.estimatedValue,
+    await getCompanySubPayoutPercent(companyId),
+  );
   if (payout != null && payout > 0) {
     const customerName = `${existingLead.firstName ?? ""} ${existingLead.lastName ?? ""}`.trim();
     const label = existingLead.rccNumber
-      ? `RCC #${existingLead.rccNumber}`
+      ? `#${existingLead.rccNumber}`
       : customerName || `Lead #${existingLead.id}`;
     const amountText = payout.toLocaleString("en-US", {
       style: "currency",

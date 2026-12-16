@@ -809,6 +809,10 @@ const updateCompanyEmailIdentitySchema = z.object({
     .min(1, "Overdue-invoice days must be at least 1")
     .max(180, "Overdue-invoice days must be 180 or fewer")
     .optional(),
+  subPayoutPercent: z.number().int("Sub payout percent must be a whole number")
+    .min(0, "Sub payout percent must be 0 or more")
+    .max(100, "Sub payout percent must be 100 or less")
+    .optional(),
 });
 
 const currentCompanyColumns = {
@@ -829,6 +833,7 @@ const currentCompanyColumns = {
   paymentReminderEmailEnabled: companiesTable.paymentReminderEmailEnabled,
   awaitingQuoteDays: companiesTable.awaitingQuoteDays,
   overdueInvoiceDays: companiesTable.overdueInvoiceDays,
+  subPayoutPercent: companiesTable.subPayoutPercent,
 } as const;
 
 async function getCurrentCompanyEmailHandler(req: Request, res: Response) {
@@ -867,6 +872,7 @@ async function updateCurrentCompanyEmailHandler(req: Request, res: Response) {
   if (body.autoJobReminderLeadDays !== undefined) updates.autoJobReminderLeadDays = body.autoJobReminderLeadDays;
   if (body.awaitingQuoteDays !== undefined) updates.awaitingQuoteDays = body.awaitingQuoteDays;
   if (body.overdueInvoiceDays !== undefined) updates.overdueInvoiceDays = body.overdueInvoiceDays;
+  if (body.subPayoutPercent !== undefined) updates.subPayoutPercent = body.subPayoutPercent;
 
   const [company] = await db
     .update(companiesTable)

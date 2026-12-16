@@ -1271,7 +1271,7 @@ export default function Jobs({ mode = "scheduled" }: { mode?: JobsPageMode } = {
       <div className={`px-4 py-3 flex items-center justify-between border-b ${readyToSchedule ? "bg-amber-100/60 border-amber-200/60" : "bg-primary/5 border-border/30"}`}>
         <div className="flex items-center gap-2 min-w-0">
           <FolderOpen className={`h-5 w-5 shrink-0 ${readyToSchedule ? "text-amber-700" : "text-primary"}`} />
-          <span className="font-semibold text-sm truncate">{job.leadRccNumber ? `RCC# ${job.leadRccNumber}` : job.title}</span>
+          <span className="font-semibold text-sm truncate">{job.leadRccNumber ? `#${job.leadRccNumber}` : job.title}</span>
         </div>
         <div className="flex items-center gap-1 shrink-0" onClick={e => e.stopPropagation()}>
           <button
@@ -1370,7 +1370,7 @@ export default function Jobs({ mode = "scheduled" }: { mode?: JobsPageMode } = {
           </div>
         )}
         {job.leadRccNumber && (
-          <div className="text-xs text-muted-foreground">RCC# {job.leadRccNumber}</div>
+          <div className="text-xs text-muted-foreground">#{job.leadRccNumber}</div>
         )}
         {job.leadAssignedWorkers && job.leadAssignedWorkers.length > 0 ? (
           <div className="flex items-center gap-1.5 text-xs flex-wrap">
@@ -2526,7 +2526,7 @@ export default function Jobs({ mode = "scheduled" }: { mode?: JobsPageMode } = {
           </DialogHeader>
           <div className="space-y-3">
             <p className="text-sm text-muted-foreground">
-              {t("jobspage.crewFor", { name: assigningJob?.leadRccNumber ? `RCC# ${assigningJob.leadRccNumber}` : (assigningJob?.title ?? "") })}
+              {t("jobspage.crewFor", { name: assigningJob?.leadRccNumber ? `#${assigningJob.leadRccNumber}` : (assigningJob?.title ?? "") })}
             </p>
             {activeWorkers.length === 0 ? (
               <p className="text-xs text-muted-foreground">

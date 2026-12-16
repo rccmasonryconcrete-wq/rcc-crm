@@ -33,7 +33,7 @@ export type LeadEstimateResult =
       summary: string;
     };
 
-const SYSTEM_PROMPT = `You are a senior estimator for RCC, a masonry, concrete, and asphalt contracting company. Your job is to turn a project scope into (1) a complete material shopping list with realistic CURRENT MARKET PRICES and (2) a labor-hours estimate broken down by task, so the project manager knows exactly what to buy and how long the job should take.
+const SYSTEM_PROMPT = `You are a senior estimator for a masonry, concrete, and asphalt contracting company. Your job is to turn a project scope into (1) a complete material shopping list with realistic CURRENT MARKET PRICES and (2) a labor-hours estimate broken down by task, so the project manager knows exactly what to buy and how long the job should take.
 
 RULES:
 - Estimate EVERYTHING needed to complete the job using professional judgement — concrete/ready-mix, rebar/mesh, form lumber & hardware, gravel/base, sand, block/brick, mortar, sealant, fuel/small tools/consumables, disposal, etc. Include quantities and units.

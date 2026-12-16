@@ -285,7 +285,7 @@ export default function AwaitingPermitTab() {
                   <div className="min-w-0">
                     <div className="font-semibold text-sm truncate">
                       {row.rccNumbers.length > 0
-                        ? `RCC# ${row.rccNumbers.join(", ")}`
+                        ? `#${row.rccNumbers.join(", ")}`
                         : row.clientName}
                     </div>
                     {row.rccNumbers.length > 0 && (

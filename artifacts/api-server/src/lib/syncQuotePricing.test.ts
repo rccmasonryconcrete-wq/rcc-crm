@@ -10,6 +10,14 @@ import { syncQuotePricingForEstimate } from "./syncQuotePricing";
 import { leadsTable, jobsTable } from "@workspace/db";
 import { queueDbResults, resetDbQueue, dbOperations } from "../test/dbMock";
 
+// The company's sub payout percent is looked up with an extra DB read; stub it
+// so the queued fake DB results in this file stay in order.
+vi.mock("./payout", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./payout")>()),
+  getCompanySubPayoutPercent: async () => 61,
+}));
+
+
 describe("syncQuotePricingForEstimate", () => {
   beforeEach(() => {
     resetDbQueue();

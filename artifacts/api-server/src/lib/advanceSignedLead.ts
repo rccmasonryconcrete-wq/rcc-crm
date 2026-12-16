@@ -289,7 +289,7 @@ export async function ensureJobForLead(
   if (existing) return;
 
   const title = lead.rccNumber
-    ? `RCC #${lead.rccNumber} — ${lead.firstName} ${lead.lastName}`.trim()
+    ? `#${lead.rccNumber} — ${lead.firstName} ${lead.lastName}`.trim()
     : `${lead.firstName} ${lead.lastName}`.trim() || `Lead #${lead.id}`;
 
   await executor.insert(jobsTable).values({

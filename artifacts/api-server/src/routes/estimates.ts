@@ -111,7 +111,7 @@ async function syncSiteVisitEntry(args: {
   siteVisitCrew: string | null;
 }): Promise<void> {
   const { estimateId, companyId, clientId, estimateNumber, title, siteVisitDate, siteVisitTime, siteVisitCrew } = args;
-  const entryTitle = `Site Visit: ${title?.trim() || `RCC ${estimateNumber}`}`;
+  const entryTitle = `Site Visit: ${title?.trim() || `#${estimateNumber}`}`;
 
   const [existing] = await db
     .select({ id: scheduleTable.id })

@@ -490,6 +490,14 @@ export async function applyAddCompaniesThresholdSettings(): Promise<void> {
   }
 }
 
+// Per-company sub payout percent (share of the job price suggested as the
+// 1099 contractor payout). Default 61 matches the previously hardcoded rate.
+export async function applyAddCompaniesSubPayoutPercent(): Promise<void> {
+  await pool.query(
+    `ALTER TABLE companies ADD COLUMN IF NOT EXISTS sub_payout_percent integer NOT NULL DEFAULT 61;`,
+  );
+}
+
 export async function applyAddCompaniesInsuranceDocs(): Promise<void> {
   await pool.query(
     `ALTER TABLE companies ADD COLUMN IF NOT EXISTS general_liability_doc_path text;

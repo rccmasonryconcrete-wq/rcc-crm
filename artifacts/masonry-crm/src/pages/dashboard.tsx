@@ -1088,7 +1088,7 @@ export default function Dashboard() {
                       <p className="text-xs text-muted-foreground mt-0.5 truncate">
                         {[
                           est.clientName || null,
-                          est.estimateNumber ? `RCC ${est.estimateNumber}` : null,
+                          est.estimateNumber ? `#${est.estimateNumber}` : null,
                           Number(est.total) > 0 ? formatCurrency(Number(est.total)) : null,
                         ].filter(Boolean).join(" · ")}
                         {siteVisitDatePassed(est.siteVisitDate, todayIso) && (
@@ -1207,7 +1207,7 @@ export default function Dashboard() {
                         <h4 className="font-semibold text-foreground truncate">
                           {p.clientName}
                           {p.rccNumber && (
-                            <span className="ml-2 text-xs font-normal text-muted-foreground">RCC {p.rccNumber}</span>
+                            <span className="ml-2 text-xs font-normal text-muted-foreground">#{p.rccNumber}</span>
                           )}
                         </h4>
                         {p.address && (
@@ -1627,7 +1627,7 @@ export default function Dashboard() {
                   </SelectTrigger>
                   <SelectContent className="max-h-60 overflow-y-auto">
                     {(jobs as any[]).map((job: any) => {
-                      const rcc = job.leadRccNumber ? `RCC ${job.leadRccNumber}` : "";
+                      const rcc = job.leadRccNumber ? `#${job.leadRccNumber}` : "";
                       const client = job.clientName || "";
                       const label = rcc && client ? `${rcc} - ${client}` : rcc || client || job.title;
                       return (

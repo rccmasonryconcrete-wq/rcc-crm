@@ -1692,6 +1692,14 @@ describe("POST /worker-portal/jobs/:jobId/expenses (worker expense create — du
 // ---------------------------------------------------------------------------
 import { leadAssignmentsTable } from "@workspace/db";
 
+// The company's sub payout percent is looked up with an extra DB read; stub it
+// so the queued fake DB results in this file stay in order.
+vi.mock("../lib/payout", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../lib/payout")>()),
+  getCompanySubPayoutPercent: async () => 61,
+}));
+
+
 describe("POST /worker-portal/leads/:leadId/complete (co-crew notifications)", () => {
   let app: Express;
 

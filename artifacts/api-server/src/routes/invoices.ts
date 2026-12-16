@@ -586,7 +586,7 @@ router.post("/invoices/:id/send", async (req, res) => {
     });
     const pdfBuffer = Buffer.from(pdfBytes.buffer, pdfBytes.byteOffset, pdfBytes.byteLength);
 
-    const fileName = `RCC_Invoice_${invoice.invoiceNumber}.pdf`;
+    const fileName = `Invoice_${invoice.invoiceNumber}.pdf`;
     const PDF_VERSION_TAG = "[v1]";
     const docNotes = `${PDF_VERSION_TAG} Auto-generated invoice PDF for ${invoice.invoiceNumber}`;
 

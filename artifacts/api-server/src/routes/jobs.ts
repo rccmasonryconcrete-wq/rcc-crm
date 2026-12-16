@@ -1,6 +1,7 @@
 import { Router, type IRouter } from "express";
 import { db, jobsTable, clientsTable, estimatesTable, invoicesTable, scheduleTable, leadsTable, jobDocumentsTable, jobDepositsTable, companiesTable, workersTable, type Job } from "@workspace/db";
 import { resolveWorkerPayout } from "@workspace/payout";
+import { getCompanySubPayoutPercent } from "../lib/payout";
 import { eq, sql, and, desc, isNull, isNotNull, getTableColumns } from "drizzle-orm";
 import { CreateJobBody, UpdateJobBody } from "@workspace/api-zod";
 import { validateClientOwnership } from "../lib/tenantGuard";
@@ -652,7 +653,7 @@ router.post("/jobs/from-lead/:leadId", async (req, res) => {
     }
 
     const title = lead.rccNumber
-      ? `RCC #${lead.rccNumber} — ${lead.firstName} ${lead.lastName}`.trim()
+      ? `#${lead.rccNumber} — ${lead.firstName} ${lead.lastName}`.trim()
       : `${lead.firstName} ${lead.lastName}`.trim() || `Lead #${lead.id}`;
 
     const [job] = await db
@@ -848,7 +849,11 @@ router.post("/jobs/:id/share-pay-sheet", async (req, res) => {
       return void res.status(400).json({ error: "The assigned contractor has no email on file" });
     }
 
-    const payout = resolveWorkerPayout(lead.payout ?? null, lead.estimatedValue ?? null);
+    const payout = resolveWorkerPayout(
+      lead.payout ?? null,
+      lead.estimatedValue ?? null,
+      await getCompanySubPayoutPercent(companyId),
+    );
     const identity = await getCompanyEmailIdentity(companyId);
     const companyName = identity.displayName || "Our Team";
     const startLine = job.startDate && job.startDate.trim()

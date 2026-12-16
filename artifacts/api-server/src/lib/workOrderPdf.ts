@@ -100,7 +100,7 @@ export async function generateWorkOrderPdf(data: WorkOrderPdfData): Promise<Buff
       .text("SUB SPEC SHEET", left, headerTop, { width: contentW, align: "right" });
     if (data.rccNumber) {
       doc.font("Helvetica-Bold").fontSize(12).fillColor(MAROON)
-        .text(`RCC #${data.rccNumber}`, left, doc.y + 4, { width: contentW, align: "right" });
+        .text(`#${data.rccNumber}`, left, doc.y + 4, { width: contentW, align: "right" });
     }
 
     const headerEndY = Math.max(yLeft, headerTop + 90) + 10;

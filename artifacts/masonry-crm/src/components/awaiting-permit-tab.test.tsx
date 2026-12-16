@@ -121,7 +121,7 @@ describe("Awaiting Permit tab — rendering", () => {
     renderTab();
 
     await screen.findByTestId("card-awaiting-permit-100");
-    expect(screen.getByText(/RCC# 1001/)).toBeInTheDocument();
+    expect(screen.getByText(/#1001/)).toBeInTheDocument();
     expect(screen.getByText("Acme Co")).toBeInTheDocument();
     expect(screen.getByTestId("text-awaiting-status-100")).toHaveTextContent(
       "Permit application submitted — waiting on approval",
@@ -138,7 +138,7 @@ describe("Awaiting Permit tab — rendering", () => {
 
     await screen.findByTestId("card-awaiting-permit-100");
     expect(document.querySelectorAll('[data-testid^="card-awaiting-permit-"]').length).toBe(1);
-    expect(screen.getByText(/RCC# 1001, 1002/)).toBeInTheDocument();
+    expect(screen.getByText(/#1001, 1002/)).toBeInTheDocument();
   });
 
   it("shows the empty state when nothing is waiting on a permit", async () => {

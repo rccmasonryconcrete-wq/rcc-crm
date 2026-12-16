@@ -73,7 +73,7 @@ function makeAiAuth(allowedWorkerRoles: Set<string> | null) {
 const requireAiAuthAnyWorker = makeAiAuth(null);
 const requireAiAuthPmForeman = makeAiAuth(AI_ALLOWED_WORKER_ROLES);
 
-const RECEIPT_SCAN_PROMPT = `You are an expert receipt scanner for RCC, a masonry and concrete contracting company. Analyze this receipt (an image or a PDF document) and extract the following information as accurately as possible.
+const RECEIPT_SCAN_PROMPT = `You are an expert receipt scanner for a masonry and concrete contracting company. Analyze this receipt (an image or a PDF document) and extract the following information as accurately as possible.
 
 IMPORTANT GUIDELINES:
 - For vendor/store name: Look for the business name at the top of the receipt. Common construction suppliers include Home Depot, Lowe's, Menards, Ace Hardware, Quikrete, concrete suppliers, lumber yards, equipment rental companies, etc.
@@ -326,7 +326,7 @@ router.post("/ai/check-duplicate-expense", requireAiAuthAnyWorker, async (req, r
   }
 });
 
-const BANK_STATEMENT_PROMPT = `You are an expert bookkeeping assistant for RCC, a masonry and concrete contracting company. You are given a bank or credit-card statement (PDF). Extract every MONEY-OUT transaction — purchases, payments, withdrawals, fees, charges. These become business expenses.
+const BANK_STATEMENT_PROMPT = `You are an expert bookkeeping assistant for a masonry and concrete contracting company. You are given a bank or credit-card statement (PDF). Extract every MONEY-OUT transaction — purchases, payments, withdrawals, fees, charges. These become business expenses.
 
 RULES:
 - Only include money LEAVING the account (debits, purchases, charges, withdrawals, fees). IGNORE deposits, incoming payments, credits, refunds, transfers IN, and running-balance lines.
@@ -416,9 +416,9 @@ router.post("/ai/parse-bank-statement", requireAiAuthPmForeman, async (req, res)
   }
 });
 
-const STAIR_ESTIMATE_PROMPT = `You are a senior estimator for RCC, a masonry & concrete contractor. From a few basic field measurements, produce a complete, realistic cost estimate for a concrete stair job. Estimate EVERYTHING the customer did not provide (concrete volume, rebar/mesh, form lumber & hardware, gravel base, labor hours, etc.) using professional judgement.
+const STAIR_ESTIMATE_PROMPT = `You are a senior estimator for a masonry & concrete contractor. From a few basic field measurements, produce a complete, realistic cost estimate for a concrete stair job. Estimate EVERYTHING the customer did not provide (concrete volume, rebar/mesh, form lumber & hardware, gravel base, labor hours, etc.) using professional judgement.
 
-RCC PRICING RULES — use these exactly:
+PRICING RULES — use these exactly:
 - Crew: 2 workers at $35/hr each = $70/hr combined.
 - Overhead: $750 per crew-day on site. crewDays = ceil(total labor hours / 8), minimum 1.
 - Ready-mix concrete: about $220 per cubic yard, with a $500 short-load minimum when under 2 cubic yards.
@@ -602,7 +602,7 @@ router.post("/ai/estimate-stairs", requireAiAuthPmForeman, async (req, res) => {
   }
 });
 
-const BLOCK_WALL_ESTIMATE_PROMPT = `You are a senior estimator for RCC, a masonry & concrete contractor. Given a wall's total square footage and its material type (brick, stone, or CMU block), estimate:
+const BLOCK_WALL_ESTIMATE_PROMPT = `You are a senior estimator for a masonry & concrete contractor. Given a wall's total square footage and its material type (brick, stone, or CMU block), estimate:
 
 1. mortarBags — how many 60 lb bags of mortar the job needs. Use professional coverage rates (roughly: standard modular brick ~7 SF per bag, natural stone ~8 SF per bag, 8" CMU block ~12.5 SF per bag), then round UP to a whole bag and include modest waste.
 2. days — how many full working days the job takes with an appropriately sized crew for a wall this size. Round up to a whole day, minimum 1.
@@ -720,7 +720,7 @@ router.post("/ai/suggest-scope", requireAiAuthPmForeman, async (req, res) => {
     const message = await anthropic.messages.create({
       model: "claude-sonnet-4-5",
       max_tokens: 1024,
-      system: `You are a professional estimator for a masonry, concrete, and asphalt contracting company called RCC. Generate a clean, professional scope of work based on the user's brief description. Keep it concise (3-6 sentences). Include materials, methods, and deliverables when possible. Do not include pricing. Write in a direct, professional tone suitable for a client-facing quote document. Do not include headers or bullet points — write it as a flowing paragraph.`,
+      system: `You are a professional estimator for a masonry, concrete, and asphalt contracting company. Generate a clean, professional scope of work based on the user's brief description. Keep it concise (3-6 sentences). Include materials, methods, and deliverables when possible. Do not include pricing. Write in a direct, professional tone suitable for a client-facing quote document. Do not include headers or bullet points — write it as a flowing paragraph.`,
       messages: [
         {
           role: "user",

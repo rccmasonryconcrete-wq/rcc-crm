@@ -61,6 +61,10 @@ export const companiesTable = pgTable("companies", {
   //     drives the unpaid-invoice alert sweep, falling back to env DEFAULT 14)
   awaitingQuoteDays: integer("awaiting_quote_days").notNull().default(2),
   overdueInvoiceDays: integer("overdue_invoice_days").notNull().default(14),
+  // Share of the job price suggested as the sub (1099 contractor) payout,
+  // as a whole percent. 61 = the company keeps 25% profit + 14% overhead.
+  // An admin-set payout on a lead always overrides this suggestion.
+  subPayoutPercent: integer("sub_payout_percent").notNull().default(61),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });

@@ -33,6 +33,8 @@ export interface CurrentCompanyEmailIdentity {
   awaitingQuoteDays: number;
   /** Days after which a sent/partial invoice with no payment activity appears as overdue on the dashboard and triggers the unpaid-invoice alert sweep. Default 14. */
   overdueInvoiceDays: number;
+  /** Share of the job price suggested as the sub (1099 contractor) payout, as a whole percent. Default 61. */
+  subPayoutPercent?: number;
 }
 
 export interface UpdateCurrentCompanyEmailIdentityRequest {
@@ -84,6 +86,12 @@ export interface UpdateCurrentCompanyEmailIdentityRequest {
    * @maximum 180
    */
   overdueInvoiceDays?: number;
+  /**
+   * Share of the job price suggested as the sub (1099 contractor) payout, as a whole percent. Must be 0–100.
+   * @minimum 0
+   * @maximum 100
+   */
+  subPayoutPercent?: number;
 }
 
 export interface AuditLogEntry {

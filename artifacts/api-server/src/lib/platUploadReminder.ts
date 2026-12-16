@@ -146,7 +146,7 @@ export async function sweepPlatUploadReminders(
       ];
       const estimateNumber = (cand.estimateNumber ?? "").trim();
       if (estimateNumber) {
-        uploadedConds.push(sql`${jobsTable.title} LIKE ${"RCC #" + estimateNumber + " %"}`);
+        uploadedConds.push(sql`(${jobsTable.title} LIKE ${"RCC #" + estimateNumber + " %"} OR ${jobsTable.title} LIKE ${"#" + estimateNumber + " %"})`);
       }
       const uploaded = await db
         .select({ id: jobDocumentsTable.id })

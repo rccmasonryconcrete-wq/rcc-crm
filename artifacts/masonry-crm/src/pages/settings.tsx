@@ -51,6 +51,7 @@ export default function Settings() {
   const [reminderSaving, setReminderSaving] = useState(false);
 
   const [awaitingQuoteDays, setAwaitingQuoteDays] = useState("2");
+  const [subPayoutPercent, setSubPayoutPercent] = useState("61");
   const [overdueInvoiceDays, setOverdueInvoiceDays] = useState("14");
   const [thresholdSaving, setThresholdSaving] = useState(false);
 
@@ -347,6 +348,7 @@ export default function Settings() {
         setPaymentReminderEnabled(data.paymentReminderEmailEnabled ?? true);
         setGoogleReviewLink(data.googleReviewLink ?? "");
         setAwaitingQuoteDays(String(data.awaitingQuoteDays ?? 2));
+        setSubPayoutPercent(String(data.subPayoutPercent ?? 61));
         setOverdueInvoiceDays(String(data.overdueInvoiceDays ?? 14));
       }
     } catch {}
@@ -682,12 +684,23 @@ export default function Settings() {
       });
       return;
     }
+    const payPct = Number(subPayoutPercent);
+    if (!Number.isInteger(payPct) || payPct < 0 || payPct > 100) {
+      toast({
+        title: t("settings.thresholds.invalidPayoutPercentTitle"),
+        description: t("settings.thresholds.invalidPayoutPercentDesc"),
+        variant: "destructive",
+      });
+      return;
+    }
     setThresholdSaving(true);
     try {
       const data = await updateCurrentCompanyEmailIdentity({
         awaitingQuoteDays: qDays,
         overdueInvoiceDays: oDays,
+        subPayoutPercent: payPct,
       });
+      setSubPayoutPercent(String(data.subPayoutPercent ?? 61));
       setAwaitingQuoteDays(String(data.awaitingQuoteDays ?? 2));
       setOverdueInvoiceDays(String(data.overdueInvoiceDays ?? 14));
       toast({ title: t("settings.thresholds.saved") });
@@ -1478,6 +1491,24 @@ export default function Settings() {
             />
             <p className="text-xs text-muted-foreground">
               {t("settings.thresholds.overdueInvoiceDaysHint")}
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-sm font-medium">{t("settings.thresholds.payoutPercentLabel")}</label>
+            <Input
+              type="number"
+              min={0}
+              max={100}
+              step={1}
+              value={subPayoutPercent}
+              onChange={(e) => setSubPayoutPercent(e.target.value)}
+              disabled={!emailLoaded || thresholdSaving}
+              className="max-w-[8rem]"
+              data-testid="input-sub-payout-percent"
+            />
+            <p className="text-xs text-muted-foreground">
+              {t("settings.thresholds.payoutPercentHint")}
             </p>
           </div>
 

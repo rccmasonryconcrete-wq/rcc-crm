@@ -314,7 +314,7 @@ export default function Estimates() {
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-semibold text-foreground truncate">{lead.firstName} {lead.lastName}</span>
                         {lead.rccNumber && (
-                          <span className="text-xs font-medium text-muted-foreground bg-muted px-1.5 py-0.5 rounded shrink-0">RCC {lead.rccNumber}</span>
+                          <span className="text-xs font-medium text-muted-foreground bg-muted px-1.5 py-0.5 rounded shrink-0">#{lead.rccNumber}</span>
                         )}
                         {lead.projectType && (
                           <Badge variant="outline" className="text-xs shrink-0">{lead.projectType}</Badge>

@@ -67,6 +67,7 @@ import {
   applyAddCertifiedPayrollWarningAck,
   applyAddWorkersSsnLastFour,
   applyAddCompaniesThresholdSettings,
+  applyAddCompaniesSubPayoutPercent,
 } from "./lib/startupMigrations";
 
 async function backfillCompanyId() {
@@ -802,6 +803,9 @@ async function runStartupBackfills() {
   // customises their company.
   await runStep("addCompaniesThresholdSettings", () =>
     runOnce("add_companies_threshold_settings", () => applyAddCompaniesThresholdSettings()),
+  );
+  await runStep("addCompaniesSubPayoutPercent", () =>
+    runOnce("add_companies_sub_payout_percent", () => applyAddCompaniesSubPayoutPercent()),
   );
 
 }

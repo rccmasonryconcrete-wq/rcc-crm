@@ -417,7 +417,7 @@ export default function Clients() {
                                 title={job.title}
                               >
                                 <FolderOpen className="h-3 w-3" />
-                                {job.rccNumber ? `RCC#${job.rccNumber}` : `#${job.id}`}
+                                {job.rccNumber ? `#${job.rccNumber}` : `#${job.id}`}
                               </Badge>
                             </Link>
                           ))}

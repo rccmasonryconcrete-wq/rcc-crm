@@ -247,7 +247,7 @@ export default function WorkerLeadDetail() {
         <div className="flex-1 min-w-0">
           <div className="font-semibold text-foreground truncate">{fullName}</div>
           {lead.rccNumber && (
-            <div className="text-xs font-mono text-muted-foreground">RCC #{lead.rccNumber}</div>
+            <div className="text-xs font-mono text-muted-foreground">#{lead.rccNumber}</div>
           )}
         </div>
         <Badge className="bg-yellow-500 hover:bg-yellow-500 text-white text-[10px] shrink-0">

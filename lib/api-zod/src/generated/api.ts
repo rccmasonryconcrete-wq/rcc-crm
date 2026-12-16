@@ -3870,6 +3870,12 @@ export const GetCurrentCompanyEmailIdentityResponse = zod.object({
     .describe(
       "Days after which a sent\/partial invoice with no payment activity appears as overdue on the dashboard and triggers the unpaid-invoice alert sweep. Default 14.",
     ),
+  subPayoutPercent: zod
+    .number()
+    .optional()
+    .describe(
+      "Share of the job price suggested as the sub (1099 contractor) payout, as a whole percent. Default 61.",
+    ),
 });
 
 /**
@@ -3888,6 +3894,9 @@ export const updateCurrentCompanyEmailIdentityBodyAutoJobReminderLeadDaysMax = 3
 export const updateCurrentCompanyEmailIdentityBodyAwaitingQuoteDaysMax = 60;
 
 export const updateCurrentCompanyEmailIdentityBodyOverdueInvoiceDaysMax = 180;
+
+export const updateCurrentCompanyEmailIdentityBodySubPayoutPercentMin = 0;
+export const updateCurrentCompanyEmailIdentityBodySubPayoutPercentMax = 100;
 
 export const UpdateCurrentCompanyEmailIdentityBody = zod.object({
   email: zod
@@ -3966,6 +3975,14 @@ export const UpdateCurrentCompanyEmailIdentityBody = zod.object({
     .describe(
       "Days after which an unpaid sent\/partial invoice is flagged as overdue. Also drives the daily unpaid-invoice alert sweep for this company. Must be 1–180.",
     ),
+  subPayoutPercent: zod
+    .number()
+    .min(updateCurrentCompanyEmailIdentityBodySubPayoutPercentMin)
+    .max(updateCurrentCompanyEmailIdentityBodySubPayoutPercentMax)
+    .optional()
+    .describe(
+      "Share of the job price suggested as the sub (1099 contractor) payout, as a whole percent. Must be 0–100.",
+    ),
 });
 
 export const UpdateCurrentCompanyEmailIdentityResponse = zod.object({
@@ -3991,6 +4008,12 @@ export const UpdateCurrentCompanyEmailIdentityResponse = zod.object({
     .number()
     .describe(
       "Days after which a sent\/partial invoice with no payment activity appears as overdue on the dashboard and triggers the unpaid-invoice alert sweep. Default 14.",
+    ),
+  subPayoutPercent: zod
+    .number()
+    .optional()
+    .describe(
+      "Share of the job price suggested as the sub (1099 contractor) payout, as a whole percent. Default 61.",
     ),
 });
 

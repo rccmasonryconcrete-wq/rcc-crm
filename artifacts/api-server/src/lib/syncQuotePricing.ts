@@ -1,6 +1,7 @@
 import { db, leadsTable, jobsTable, estimatesTable } from "@workspace/db";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { suggestedWorkerPayout } from "@workspace/payout";
+import { getCompanySubPayoutPercent } from "./payout";
 
 type Database = typeof db;
 type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -76,7 +77,8 @@ export async function syncQuotePricingForEstimate(
   //   - live edits: re-follow whenever the quote total changed
   //   - backfill (repairStalePayouts): also re-follow when the stored payout
   //     drifted from the suggested amount for the current total
-  const suggested = suggestedWorkerPayout(total);
+  const payoutPercent = await getCompanySubPayoutPercent(estimate.companyId, executor);
+  const suggested = suggestedWorkerPayout(total, payoutPercent);
   const payoutLeadIds = leads
     .filter((l) => {
       if (l.payout == null) return false;

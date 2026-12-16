@@ -29,6 +29,14 @@ vi.mock("../lib/invoiceNumber", () => ({
 import workerPortalRouter from "./worker-portal";
 import { queueDbResults, resetDbQueue } from "../test/dbMock";
 
+// The company's sub payout percent is looked up with an extra DB read; stub it
+// so the queued fake DB results in this file stay in order.
+vi.mock("../lib/payout", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../lib/payout")>()),
+  getCompanySubPayoutPercent: async () => 61,
+}));
+
+
 const WORKER_TOKEN = "worker-token-123";
 const workerRow = {
   id: 11,

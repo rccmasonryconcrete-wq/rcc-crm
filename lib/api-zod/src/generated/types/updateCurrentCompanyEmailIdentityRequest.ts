@@ -55,4 +55,10 @@ export interface UpdateCurrentCompanyEmailIdentityRequest {
    * @maximum 180
    */
   overdueInvoiceDays?: number;
+  /**
+   * Share of the job price suggested as the sub (1099 contractor) payout, as a whole percent. Must be 0–100.
+   * @minimum 0
+   * @maximum 100
+   */
+  subPayoutPercent?: number;
 }

@@ -679,6 +679,14 @@ describe("POST /leads/:id/convert (draft invoice creation)", () => {
 // ---------------------------------------------------------------------------
 import { leadAssignmentsTable, workersTable } from "@workspace/db";
 
+// The company's sub payout percent is looked up with an extra DB read; stub it
+// so the queued fake DB results in this file stay in order.
+vi.mock("../lib/payout", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../lib/payout")>()),
+  getCompanySubPayoutPercent: async () => 61,
+}));
+
+
 describe("PUT /leads/:id/assign (per-worker assignment notifications)", () => {
   const ASSIGN_LEAD_ID = 77;
   const PRIMARY_ID = 100;
@@ -773,7 +781,7 @@ describe("PUT /leads/:id/assign (per-worker assignment notifications)", () => {
       ]),
     );
     for (const row of rows) {
-      expect(String(row["message"])).toContain("RCC #RCC-2026-007");
+      expect(String(row["message"])).toContain("#RCC-2026-007");
     }
   });
 

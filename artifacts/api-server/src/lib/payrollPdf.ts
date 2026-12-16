@@ -106,7 +106,7 @@ export async function generatePayrollPdf(data: PayrollPdfData): Promise<Buffer> 
       doc.y = doc.y + 12;
       doc.font("Helvetica-Bold").fontSize(8).fillColor(MUTED)
         .text("FOR JOB", left, doc.y, { characterSpacing: 1 });
-      const jobLabel = data.jobRccNumber ? `RCC# ${data.jobRccNumber} — ${data.jobTitle}` : data.jobTitle;
+      const jobLabel = data.jobRccNumber ? `#${data.jobRccNumber} — ${data.jobTitle}` : data.jobTitle;
       doc.font("Helvetica").fontSize(11).fillColor(DARK)
         .text(jobLabel, left, doc.y + 4);
     }

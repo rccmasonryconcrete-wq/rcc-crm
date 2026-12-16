@@ -1301,7 +1301,7 @@ router.put("/leads/:id", async (req, res) => {
             .where(and(eq(leadsTable.id, leadId), eq(leadsTable.companyId, companyId)));
           const customerName = `${leadForLabel?.firstName ?? ""} ${leadForLabel?.lastName ?? ""}`.trim();
           const label = leadForLabel?.rccNumber
-            ? `RCC #${leadForLabel.rccNumber}`
+            ? `#${leadForLabel.rccNumber}`
             : customerName || `Lead #${leadId}`;
           await tx.insert(notificationsTable).values({
             companyId,
@@ -1470,7 +1470,7 @@ router.put("/leads/:id/assign", async (req, res) => {
       // across the app.
       const customerName = `${row?.firstName ?? ""} ${row?.lastName ?? ""}`.trim();
       const label = row?.rccNumber
-        ? `RCC #${row.rccNumber}`
+        ? `#${row.rccNumber}`
         : customerName || `Lead #${leadId}`;
 
       const rows: Array<typeof notificationsTable.$inferInsert> = [];
@@ -1774,7 +1774,7 @@ router.post("/leads/:id/convert", async (req, res) => {
       if (!completedLead.skipped) {
         const customerName = `${lead.firstName ?? ""} ${lead.lastName ?? ""}`.trim();
         const label = lead.rccNumber
-          ? `RCC #${lead.rccNumber}`
+          ? `#${lead.rccNumber}`
           : customerName || `Lead #${leadId}`;
         await tx.insert(notificationsTable).values({
           companyId,

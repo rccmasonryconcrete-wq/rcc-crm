@@ -126,7 +126,7 @@ async function findOpenJobForToken(
           eq(jobsTable.companyId, tokenRow.companyId),
           eq(jobsTable.clientId, tokenRow.clientId),
           notInArray(jobsTable.status, ["completed", "cancelled"]),
-          sql`${jobsTable.title} LIKE ${"RCC #" + estimateNumber + " %"}`,
+          sql`(${jobsTable.title} LIKE ${"RCC #" + estimateNumber + " %"} OR ${jobsTable.title} LIKE ${"#" + estimateNumber + " %"})`,
         ),
       )
       .orderBy(desc(jobsTable.id))

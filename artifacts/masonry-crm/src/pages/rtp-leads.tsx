@@ -498,7 +498,7 @@ export default function RtpLeads() {
                     <div className="min-w-0">
                       <div className="font-semibold text-sm truncate">
                         {row.rccNumbers.length > 0
-                          ? `RCC# ${row.rccNumbers.join(", ")}`
+                          ? `#${row.rccNumbers.join(", ")}`
                           : row.clientName}
                       </div>
                       {row.rccNumbers.length > 0 && (
@@ -800,7 +800,7 @@ export default function RtpLeads() {
           <div className="space-y-3 py-2">
             <p className="text-sm text-muted-foreground">
               {scheduleTarget && scheduleTarget.rccNumbers.length > 0
-                ? `RCC# ${scheduleTarget.rccNumbers.join(", ")}`
+                ? `#${scheduleTarget.rccNumbers.join(", ")}`
                 : scheduleTarget?.clientName}
             </p>
             <label className="text-sm font-medium">{t("rtp.startDate")}</label>

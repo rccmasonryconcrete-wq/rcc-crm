@@ -3102,6 +3102,11 @@ components:
             Days after which a sent/partial invoice with no payment activity
             appears as overdue on the dashboard and triggers the unpaid-invoice
             alert sweep. Default 14.
+        subPayoutPercent:
+          type: integer
+          description: >-
+            Share of the job price suggested as the sub (1099 contractor)
+            payout, as a whole percent. Default 61.
       required:
         - id
         - name
@@ -3180,6 +3185,13 @@ components:
             Days after which an unpaid sent/partial invoice is flagged as
             overdue. Also drives the daily unpaid-invoice alert sweep for this
             company. Must be 1–180.
+        subPayoutPercent:
+          type: integer
+          minimum: 0
+          maximum: 100
+          description: >-
+            Share of the job price suggested as the sub (1099 contractor)
+            payout, as a whole percent. Must be 0–100.
 
     AuditLogEntry:
       type: object

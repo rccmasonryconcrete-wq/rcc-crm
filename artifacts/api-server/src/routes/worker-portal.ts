@@ -33,7 +33,7 @@ import {
 import { validateBody } from "../lib/validateBody";
 import { paramString } from "../lib/requireString";
 import { createDraftInvoiceForCompletedLead } from "../lib/completedLeadInvoice";
-import { resolveWorkerPayout } from "../lib/payout";
+import { resolveWorkerPayout, getCompanySubPayoutPercent } from "../lib/payout";
 import { hashPassword, verifyPassword } from "../lib/passwords";
 import {
   lockedForSeconds,
@@ -1132,6 +1132,7 @@ router.get("/worker-portal/leads", async (req, res) => {
     if (!token) { res.status(401).json({ error: "Unauthorized" }); return; }
     const worker = await resolveWorkerFromToken(token);
     if (!worker) { res.status(401).json({ error: "Invalid token" }); return; }
+    const payoutPercent = await getCompanySubPayoutPercent(worker.companyId);
 
     // We deliberately fetch `estimatedValue` so we can compute the
     // worker's payout, but it is removed from the response below —
@@ -1195,7 +1196,7 @@ router.get("/worker-portal/leads", async (req, res) => {
         isPrimary,
       };
       return showPayout
-        ? { ...base, payout: resolveWorkerPayout(storedPayout, estimatedValue) }
+        ? { ...base, payout: resolveWorkerPayout(storedPayout, estimatedValue, payoutPercent) }
         : base;
     });
 
@@ -1217,6 +1218,7 @@ router.get("/worker-portal/leads/:leadId", async (req, res) => {
     if (!token) { res.status(401).json({ error: "Unauthorized" }); return; }
     const worker = await resolveWorkerFromToken(token);
     if (!worker) { res.status(401).json({ error: "Invalid token" }); return; }
+    const payoutPercent = await getCompanySubPayoutPercent(worker.companyId);
 
     const leadId = parseInt(paramString(req.params.leadId, "leadId"), 10);
     if (!Number.isFinite(leadId)) { res.status(400).json({ error: "Invalid lead id" }); return; }
@@ -1291,7 +1293,7 @@ router.get("/worker-portal/leads/:leadId", async (req, res) => {
     const base = { ...safe, isPrimary: myAssignment.isPrimary, coAssignedWorkers };
     res.json(
       showPayout
-        ? { ...base, payout: resolveWorkerPayout(storedPayout, estimatedValue) }
+        ? { ...base, payout: resolveWorkerPayout(storedPayout, estimatedValue, payoutPercent) }
         : base,
     );
   } catch (err: unknown) {
@@ -1318,6 +1320,7 @@ router.get("/worker-portal/my-jobs", async (req, res) => {
     if (!token) { res.status(401).json({ error: "Unauthorized" }); return; }
     const worker = await resolveWorkerFromToken(token);
     if (!worker) { res.status(401).json({ error: "Invalid token" }); return; }
+    const payoutPercent = await getCompanySubPayoutPercent(worker.companyId);
 
     // Latest job per client, built with a connection-less QueryBuilder so
     // the route stays at exactly two top-level db.select() calls (the test
@@ -1415,7 +1418,7 @@ router.get("/worker-portal/my-jobs", async (req, res) => {
       // Pricing rule (same as GET /worker-portal/leads): only the primary
       // sees a payout amount; co-assigned crew see the job without money.
       return r.isPrimary
-        ? { ...base, payout: resolveWorkerPayout(r.storedPayout, r.estimatedValue) }
+        ? { ...base, payout: resolveWorkerPayout(r.storedPayout, r.estimatedValue, payoutPercent) }
         : base;
     }));
   } catch (err: unknown) {
@@ -1445,6 +1448,7 @@ router.get("/worker-portal/jobs/:jobId/folder", async (req, res) => {
     if (!token) { res.status(401).json({ error: "Unauthorized" }); return; }
     const worker = await resolveWorkerFromToken(token);
     if (!worker) { res.status(401).json({ error: "Invalid token" }); return; }
+    const payoutPercent = await getCompanySubPayoutPercent(worker.companyId);
 
     const jobId = parseInt(paramString(req.params.jobId, "jobId"), 10);
     if (!Number.isFinite(jobId)) { res.status(400).json({ error: "Invalid job id" }); return; }
@@ -1538,7 +1542,7 @@ router.get("/worker-portal/jobs/:jobId/folder", async (req, res) => {
       })),
       isPrimary,
       // The one money field a worker may see: their own payout, primary only.
-      myPayout: isPrimary ? resolveWorkerPayout(lead?.payout ?? null, lead?.estimatedValue ?? null) : null,
+      myPayout: isPrimary ? resolveWorkerPayout(lead?.payout ?? null, lead?.estimatedValue ?? null, payoutPercent) : null,
       updatedAt: job.updatedAt.toISOString(),
     });
   } catch (err: unknown) {
@@ -1624,7 +1628,7 @@ router.post("/worker-portal/leads/:leadId/complete", async (req, res) => {
       // the row is never anonymous.
       const customerName = `${lead.firstName ?? ""} ${lead.lastName ?? ""}`.trim();
       const label = lead.rccNumber
-        ? `RCC #${lead.rccNumber}`
+        ? `#${lead.rccNumber}`
         : customerName || `Lead #${lead.id}`;
 
       await tx.insert(notificationsTable).values({
