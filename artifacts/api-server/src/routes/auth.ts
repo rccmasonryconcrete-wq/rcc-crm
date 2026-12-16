@@ -1068,16 +1068,20 @@ router.post("/auth/companies", async (req: Request, res: Response) => {
     return;
   }
 
-  const [company] = await db
-    .insert(companiesTable)
-    .values({ name })
-    .returning();
-
-  await db.insert(usersTable).values({
-    email: adminEmail,
-    passwordHash: hashPassword(adminPassword),
-    companyId: company.id,
-    firstName: adminName || null,
+  // Company + first admin are saved together: if the connection drops part
+  // way, neither is kept (no company that nobody can log into).
+  const company = await db.transaction(async (tx) => {
+    const [created] = await tx
+      .insert(companiesTable)
+      .values({ name })
+      .returning();
+    await tx.insert(usersTable).values({
+      email: adminEmail,
+      passwordHash: hashPassword(adminPassword),
+      companyId: created.id,
+      firstName: adminName || null,
+    });
+    return created;
   });
 
   res.json({ id: company.id, name: company.name });
