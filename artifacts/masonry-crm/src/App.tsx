@@ -276,6 +276,16 @@ function SplashScreen({ onFinish }: { onFinish: () => void }) {
   );
 }
 
+// "Start free trial" on the marketing page: open the new-company setup
+// screen directly instead of the portal chooser.
+function SignupRoute() {
+  const { setPortalChoice, portalChoice } = useAuthContext();
+  useEffect(() => {
+    if (portalChoice !== "admin" && portalChoice !== "employee") setPortalChoice("setup");
+  }, [portalChoice, setPortalChoice]);
+  return <AuthGate />;
+}
+
 function AuthGate({ showLanding = false }: { showLanding?: boolean }) {
   const { isLoading, pinVerified, verifiedPortal, portalChoice } = useAuthContext();
   const [showSplash, setShowSplash] = useState(true);
@@ -344,6 +354,7 @@ function PublicRouter() {
         <Route path="/apply/:companyId" component={EmployeeApply} />
         <Route path="/apply" component={EmployeeApply} />
         <Route path="/login">{() => <AuthGate />}</Route>
+        <Route path="/signup" component={SignupRoute} />
         <Route path="/">{() => <AuthGate showLanding />}</Route>
         <Route>{() => <AuthGate />}</Route>
       </Switch>
