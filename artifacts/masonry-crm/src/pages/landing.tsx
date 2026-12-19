@@ -96,7 +96,7 @@ export default function Landing() {
     {
       icon: Smartphone,
       title: "Crew App in English & Spanish",
-      description: "Workers clock in, see their jobs, upload jobsite photos, and scan receipts from their phone, in the language they're most comfortable with."
+      description: "Workers see their assigned jobs, upload before and after photos, and report what got done from their phone, in the language they're most comfortable with."
     },
     {
       icon: Globe,
@@ -129,7 +129,7 @@ export default function Landing() {
     {
       icon: Receipt,
       title: "Finish, invoice & get paid",
-      description: "Crews log hours and photos from the field. Mark it complete and the invoice, payroll, and job profit are done."
+      description: "Crews send photos and job updates from the field, so you know what got done and what is still needed."
     }
   ];
 
@@ -426,7 +426,7 @@ export default function Landing() {
                   {[
                     "English and Spanish interfaces seamlessly toggleable",
                     "Upload jobsite progress photos straight to the CRM",
-                    "Scan and attach material receipts from the field",
+                    "Before and after photos on every crew visit",
                     "View scheduled dates, addresses, and job specs instantly"
                   ].map((item, i) => (
                     <li key={i} className="flex items-start gap-3">
@@ -549,7 +549,7 @@ export default function Landing() {
               },
               {
                 q: "Is there a Spanish version for my crew?",
-                a: "Yes. The worker portal is fully bilingual — every worker can switch between English and Spanish, upload jobsite photos, and scan receipts from their phone.",
+                a: "Yes. The worker portal is fully bilingual — every worker can switch between English and Spanish, upload jobsite photos, and report their work from their phone.",
               },
               {
                 q: "Does it replace my bookkeeping spreadsheets?",
