@@ -36,6 +36,19 @@ See `replit.md` for the feature/route reference (written while on Replit).
   (`lib/connect.ts`), separate from the CRM subscription (`lib/billing.ts`).
 - `project-manager.integration.test.ts` needs a real `DATABASE_URL`.
 
+## Crew job folder and QuickBooks
+- Crew portal is the assigned-jobs board plus the job folder
+  (`components/crew-visit.tsx`, `routes/crew-visits.ts`). The owner wants
+  nothing else there: no time clock, pay, or tax forms.
+- Job pictures are stored in Postgres (`job_pictures`), shrunk to 1600px.
+  Move them to file storage if the database gets large.
+- Crew notes go to the contractor word for word. The client only gets the
+  AI's rewrite (`writeClientUpdate`), or nothing if it isn't fit to send.
+- QuickBooks (`lib/quickbooks.ts`) is a one-way copy. Keep the request ids:
+  they stop a retry from making a second invoice or payment.
+- `SESSION_SECRET` encrypts QuickBooks tokens and signs picture links;
+  changing it makes contractors reconnect.
+
 ## Not in git (Replit-era secrets)
 `.replit` (held admin recovery password hashes) and
 `artifacts/api-server/companies.seed.json` are intentionally excluded.

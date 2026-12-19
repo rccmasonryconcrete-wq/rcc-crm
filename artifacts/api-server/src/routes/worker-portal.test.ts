@@ -1402,84 +1402,14 @@ describe("Worker self-service tax form flow (/worker-portal/me/tax-form/*)", () 
     expect(deleteFileFromDriveMock).not.toHaveBeenCalled();
   });
 
-  it("PATCH /worker-portal/me persists a new federalWithholdingPercent and returns the saved value", async () => {
-    queueDbResults(
-      // 1) resolveWorkerFromToken
-      [w2Worker],
-      // 2) UPDATE workers RETURNING the saved profile
-      [{
-        id: w2Worker.id,
-        name: w2Worker.name,
-        email: w2Worker.email,
-        status: "active",
-        role: "member",
-        classification: "w2",
-        hourlyRate: "25.00",
-        federalWithholdingPercent: "18.00",
-      }],
-    );
-
+  it("crew can't change their own pay rate or withholding", async () => {
+    queueDbResults([w2Worker]);
     const res = await request(app)
       .patch("/worker-portal/me")
       .set("Authorization", `Bearer ${WORKER_TOKEN}`)
-      .send({ federalWithholdingPercent: 18 });
-
-    expect(res.status).toBe(200);
-    expect(res.body.federalWithholdingPercent).toBe("18.00");
-
-    // Confirm the SET payload carried the edited fed % into the UPDATE,
-    // serialized as a decimal-text string the way Drizzle's decimal
-    // column expects.
-    const updates = dbOperations.filter((o) => o.method === "update");
-    expect(updates.length).toBeGreaterThanOrEqual(1);
-    const setArg = updates[updates.length - 1].setArgs?.[0] as Record<string, unknown>;
-    expect(setArg.federalWithholdingPercent).toBe("18");
-  });
-
-  it("PATCH /worker-portal/me ignores classification — it is admin-only now", async () => {
-    // A body that ONLY carries classification has nothing editable left
-    // after zod strips the unknown key, so the route answers 400 and
-    // never touches the workers table.
-    queueDbResults(
-      // 1) resolveWorkerFromToken
-      [w2Worker],
-    );
-
-    const res = await request(app)
-      .patch("/worker-portal/me")
-      .set("Authorization", `Bearer ${WORKER_TOKEN}`)
-      .send({ classification: "1099" });
-
-    expect(res.status).toBe(400);
+      .send({ hourlyRate: 99, federalWithholdingPercent: 0 });
+    expect(res.status).toBe(403);
     expect(dbOperations.filter((o) => o.method === "update")).toHaveLength(0);
-  });
-
-  it("PATCH /worker-portal/me drops classification from a mixed body but saves the rate", async () => {
-    queueDbResults(
-      [w2Worker],
-      [{
-        id: w2Worker.id,
-        name: w2Worker.name,
-        email: w2Worker.email,
-        status: "active",
-        role: "member",
-        classification: "w2",
-        hourlyRate: "30.00",
-        federalWithholdingPercent: "15.00",
-      }],
-    );
-
-    const res = await request(app)
-      .patch("/worker-portal/me")
-      .set("Authorization", `Bearer ${WORKER_TOKEN}`)
-      .send({ classification: "1099", hourlyRate: 30 });
-
-    expect(res.status).toBe(200);
-    const updates = dbOperations.filter((o) => o.method === "update");
-    expect(updates.length).toBeGreaterThanOrEqual(1);
-    const setArg = updates[updates.length - 1].setArgs?.[0] as Record<string, unknown>;
-    expect(setArg.hourlyRate).toBe("30");
-    expect(setArg.classification).toBeUndefined();
   });
 });
 

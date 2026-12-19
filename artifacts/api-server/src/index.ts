@@ -43,6 +43,7 @@ import {
   applyCompaniesMigration,
   applyAddCompaniesBilling,
   applyAddProjectManagerTables,
+  applyAddCrewVisitsAndQuickBooks,
   applyRemoveSharedEmployeePin,
   applyEstimateCountersMigration,
   applyInvoiceCountersMigration,
@@ -964,6 +965,7 @@ async function startServer(): Promise<void> {
       // The intake form, client page and setup checklist read these tables.
       await ensureStartupMigrationsTable();
       await runOnce("add_project_manager_tables", () => applyAddProjectManagerTables());
+      await runOnce("add_crew_visits_and_quickbooks", () => applyAddCrewVisitsAndQuickBooks());
       // Every-boot production drift repair: the orphaned PIN trigger 500s
       // ALL companies UPDATEs (settings saves, marketing stamps, company
       // creation), so it must be gone — and admin setup codes recovered —

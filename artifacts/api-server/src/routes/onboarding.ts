@@ -10,6 +10,7 @@ import { invalidateCompanyEmailIdentity } from "../lib/companyEmail";
 import { DB_LOGO_URL } from "../lib/companyLogo";
 import { getCompanyProfile, isHexColor, thankYouText, updateCompanyProfile } from "../lib/companyProfile";
 import { getConnectStatus } from "../lib/connect";
+import { quickbooksStatus } from "../lib/quickbooks";
 import { requireOfficeAdmin } from "../lib/officeAdmin";
 import { getTrustedPublicBaseUrl } from "../lib/publicBaseUrl";
 import { validateBody } from "../lib/validateBody";
@@ -34,6 +35,7 @@ router.get("/onboarding/status", async (req, res) => {
     if (!company) return void res.status(404).json({ error: "Company not found" });
     const profile = await getCompanyProfile(companyId);
     const stripe = await getConnectStatus(companyId, false);
+    const quickbooks = await quickbooksStatus(companyId);
     const exists = async (q: Promise<unknown[]>) => (await q).length > 0;
     const hasTeam =
       (await exists(db.select({ id: workersTable.id }).from(workersTable).where(eq(workersTable.companyId, companyId)).limit(1))) ||
@@ -52,6 +54,7 @@ router.get("/onboarding/status", async (req, res) => {
       { key: "payments", required: true, done: stripe.ready, hidden: !stripe.available },
       { key: "project_manager", required: true, done: profile.pmEnabled },
       { key: "share_form", required: true, done: hasRequest || profile.setupDone.includes("share_form") },
+      { key: "quickbooks", required: false, done: quickbooks.connected, hidden: !quickbooks.available },
       { key: "team", required: false, done: hasTeam },
     ].filter((s) => !s.hidden).map(({ key, required, done }) => ({ key, required, done }));
     const needed = steps.filter((s) => s.required);

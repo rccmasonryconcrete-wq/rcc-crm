@@ -1,12 +1,13 @@
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
 import multer from "multer";
 import { z } from "zod";
-import { db, clientsTable, estimatesTable, companiesTable } from "@workspace/db";
+import { db, clientsTable, estimatesTable, companiesTable, jobPicturesTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { randomBytes } from "crypto";
 import { uploadFileToJobFolder } from "../lib/googleDrive";
 import { findExistingClient, acquireClientDedupLock } from "../lib/dedup";
 import { nextEstimateNumber, isEstimateNumberConflict } from "../lib/estimateNumber";
+import { toStoredPicture } from "../lib/jobPictures";
 import { validateBody } from "../lib/validateBody";
 import { paramString } from "../lib/requireString";
 import { DEFAULT_BRAND_COLOR, getCompanyProfile, readableOn, thankYouText } from "../lib/companyProfile";
@@ -196,7 +197,7 @@ intakePublicRouter.post("/intake/:companyId/submit", uploadPhotosWithFriendlyErr
       }
     }
 
-    await db.transaction(async (tx) => {
+    const submittedClientId = await db.transaction(async (tx) => {
       // Same dedup discipline as request-info: lock on the identity fields,
       // then look up an existing client. findExistingClient returns null
       // when there's neither a usable email nor phone, so anonymous
@@ -263,7 +264,19 @@ intakePublicRouter.post("/intake/:companyId/submit", uploadPhotosWithFriendlyErr
         lineItems: [],
         notes: JSON.stringify(quoteData),
       });
+      return clientId;
     });
+
+    // Kept here too, so the pictures reach the contractor and crew even when
+    // Google Drive isn't connected.
+    for (const photo of photos) {
+      try {
+        const data = await toStoredPicture(photo.buffer);
+        await db.insert(jobPicturesTable).values({ companyId, clientId: submittedClientId, source: "client", data });
+      } catch (pictureErr) {
+        console.error("Intake picture could not be saved:", pictureErr);
+      }
+    }
 
     if (email) {
       try {

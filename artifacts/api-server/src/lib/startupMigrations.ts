@@ -1221,3 +1221,71 @@ export async function applyAddProjectManagerTables(): Promise<void> {
     CREATE INDEX IF NOT EXISTS client_payments_company_client_idx ON client_payments (company_id, client_id);
   `);
 }
+
+// Crew job folder (visits, notes, pictures) and the QuickBooks connection.
+export async function applyAddCrewVisitsAndQuickBooks(): Promise<void> {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS crew_visits (
+      id serial PRIMARY KEY,
+      company_id integer NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+      lead_id integer NOT NULL REFERENCES leads(id) ON DELETE CASCADE,
+      worker_id integer NOT NULL REFERENCES workers(id) ON DELETE CASCADE,
+      started_at timestamp NOT NULL DEFAULT now(),
+      finished_at timestamp,
+      outcome text,
+      done_today text,
+      needed text
+    );
+    CREATE INDEX IF NOT EXISTS crew_visits_lead_idx ON crew_visits (company_id, lead_id);
+    CREATE UNIQUE INDEX IF NOT EXISTS crew_visits_one_open_idx ON crew_visits (lead_id, worker_id) WHERE finished_at IS NULL;
+    CREATE TABLE IF NOT EXISTS crew_notes (
+      id serial PRIMARY KEY,
+      company_id integer NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+      lead_id integer NOT NULL REFERENCES leads(id) ON DELETE CASCADE,
+      worker_id integer NOT NULL REFERENCES workers(id) ON DELETE CASCADE,
+      content text NOT NULL,
+      created_at timestamp NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS crew_notes_lead_idx ON crew_notes (company_id, lead_id);
+    CREATE TABLE IF NOT EXISTS job_pictures (
+      id serial PRIMARY KEY,
+      company_id integer NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+      client_id integer REFERENCES clients(id) ON DELETE CASCADE,
+      lead_id integer REFERENCES leads(id) ON DELETE CASCADE,
+      visit_id integer REFERENCES crew_visits(id) ON DELETE CASCADE,
+      source text NOT NULL,
+      phase text,
+      data bytea NOT NULL,
+      created_at timestamp NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS job_pictures_lead_idx ON job_pictures (company_id, lead_id);
+    CREATE INDEX IF NOT EXISTS job_pictures_client_idx ON job_pictures (company_id, client_id);
+    CREATE INDEX IF NOT EXISTS job_pictures_visit_idx ON job_pictures (visit_id);
+    CREATE TABLE IF NOT EXISTS qbo_connections (
+      company_id integer PRIMARY KEY REFERENCES companies(id) ON DELETE CASCADE,
+      realm_id text,
+      qbo_company_name text,
+      access_token text,
+      refresh_token text,
+      access_expires_at timestamp,
+      needs_reconnect boolean NOT NULL DEFAULT false,
+      sync_from timestamp,
+      item_id text,
+      last_sync_at timestamp,
+      oauth_state text,
+      oauth_state_at timestamp
+    );
+    CREATE TABLE IF NOT EXISTS qbo_links (
+      id serial PRIMARY KEY,
+      company_id integer NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+      kind text NOT NULL,
+      local_id integer NOT NULL,
+      qbo_id text,
+      content_hash text,
+      paid_cents integer NOT NULL DEFAULT 0,
+      error text,
+      updated_at timestamp NOT NULL DEFAULT now(),
+      CONSTRAINT qbo_links_company_kind_local_unique UNIQUE (company_id, kind, local_id)
+    );
+  `);
+}

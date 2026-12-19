@@ -42,3 +42,5 @@ export * from "./login_rate_limits";
 export * from "./stripe_events";
 export * from "./company_profiles";
 export * from "./project_manager";
+export * from "./crew_visits";
+export * from "./quickbooks";

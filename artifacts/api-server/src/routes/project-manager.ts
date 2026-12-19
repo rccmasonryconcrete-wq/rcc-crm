@@ -1,9 +1,9 @@
 import { Router, type IRouter, type Request } from "express";
 import { z } from "zod";
 import {
-  db, clientPaymentsTable, clientsTable, companiesTable, invoicesTable, pmKnowledgeTable, pmMessagesTable, pmProjectsTable, pmQuestionsTable,
+  db, crewNotesTable, crewVisitsTable, jobPicturesTable, leadsTable, clientPaymentsTable, clientsTable, companiesTable, invoicesTable, pmKnowledgeTable, pmMessagesTable, pmProjectsTable, pmQuestionsTable,
 } from "@workspace/db";
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { companyHasAccess } from "../lib/billing";
 import { DEFAULT_BRAND_COLOR, getCompanyProfile, readableOn } from "../lib/companyProfile";
 import { getConnectStatus, invoiceOwedCents } from "../lib/connect";
@@ -12,6 +12,8 @@ import { runProjectManagerFor, tellClient } from "../lib/projectManager";
 import { aiReady, answerClient, suggestLesson } from "../lib/projectManagerChat";
 import { loadProjects } from "../lib/projectSteps";
 import { getTrustedPublicBaseUrl } from "../lib/publicBaseUrl";
+import { crewNameMap } from "../lib/crewUpdates";
+import { pictureUrl, receivePictures, toStoredPicture } from "../lib/jobPictures";
 import { validateBody } from "../lib/validateBody";
 
 const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
@@ -227,6 +229,53 @@ projectManagerRouter.get("/project-manager/clients/:id/messages", async (req, re
     .orderBy(desc(pmMessagesTable.id))
     .limit(100);
   res.json(rows.reverse());
+});
+
+// What the crew sent from the site, plus every picture on the job.
+projectManagerRouter.get("/project-manager/clients/:id/site", async (req, res) => {
+  const companyId = company(req);
+  const client = await ownClient(companyId, req.params.id);
+  if (!client) return void res.status(404).json({ error: "Client not found" });
+  const leads = await db.select({ id: leadsTable.id }).from(leadsTable)
+    .where(and(eq(leadsTable.companyId, companyId), eq(leadsTable.convertedToClientId, client.id)));
+  const leadIds = leads.map((l) => l.id);
+  const names = await crewNameMap(companyId);
+  const visits = leadIds.length
+    ? await db.select().from(crewVisitsTable).where(and(eq(crewVisitsTable.companyId, companyId), inArray(crewVisitsTable.leadId, leadIds))).orderBy(desc(crewVisitsTable.id)).limit(30)
+    : [];
+  const notes = leadIds.length
+    ? await db.select().from(crewNotesTable).where(and(eq(crewNotesTable.companyId, companyId), inArray(crewNotesTable.leadId, leadIds))).orderBy(desc(crewNotesTable.id)).limit(50)
+    : [];
+  const pictures = await db
+    .select({ id: jobPicturesTable.id, source: jobPicturesTable.source, phase: jobPicturesTable.phase, visitId: jobPicturesTable.visitId })
+    .from(jobPicturesTable)
+    .where(and(eq(jobPicturesTable.companyId, companyId), or(eq(jobPicturesTable.clientId, client.id), leadIds.length ? inArray(jobPicturesTable.leadId, leadIds) : undefined)))
+    .orderBy(asc(jobPicturesTable.id));
+  const show = (p: (typeof pictures)[number]) => ({ id: p.id, phase: p.phase, url: pictureUrl(p.id) });
+  res.json({
+    visits: visits.map((v) => ({
+      id: v.id, crew: names.get(v.workerId) ?? "", startedAt: v.startedAt, finishedAt: v.finishedAt, outcome: v.outcome,
+      doneToday: v.doneToday, needed: v.needed, pictures: pictures.filter((p) => p.visitId === v.id).map(show),
+    })),
+    notes: notes.map((c) => ({ id: c.id, crew: names.get(c.workerId) ?? "", content: c.content, createdAt: c.createdAt })),
+    jobPictures: pictures.filter((p) => p.source !== "crew").map(show),
+  });
+});
+
+// Pictures the office adds for the crew to see in the job folder.
+projectManagerRouter.post("/project-manager/clients/:id/pictures", receivePictures, async (req, res) => {
+  const companyId = company(req);
+  const client = await ownClient(companyId, String(req.params.id));
+  if (!client) return void res.status(404).json({ error: "Client not found" });
+  let saved = 0;
+  for (const f of (req.files as Express.Multer.File[] | undefined) ?? []) {
+    const data = await toStoredPicture(f.buffer).catch(() => null);
+    if (!data) continue;
+    await db.insert(jobPicturesTable).values({ companyId, clientId: client.id, source: "office", data });
+    saved += 1;
+  }
+  if (saved === 0) return void res.status(415).json({ error: "We couldn't read that picture. Use PNG, JPG or WEBP." });
+  res.json({ saved });
 });
 
 projectManagerRouter.post("/project-manager/clients/:id/message", async (req, res) => {

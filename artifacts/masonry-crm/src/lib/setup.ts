@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { apiGet } from "@/lib/api";
 
 export type SetupStepKey =
-  | "trial" | "company" | "brand" | "services" | "test_email" | "payments" | "project_manager" | "share_form" | "team";
+  | "trial" | "company" | "brand" | "services" | "test_email" | "payments" | "project_manager" | "share_form" | "quickbooks" | "team";
 
 export type SetupStatus = {
   steps: { key: SetupStepKey; required: boolean; done: boolean }[];

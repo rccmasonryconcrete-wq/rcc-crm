@@ -335,14 +335,14 @@ export async function runProjectManagerSweep(today: string): Promise<void> {
   }
 }
 
-/** Passes the contractor's own words on to the client: page and email. */
-export async function tellClient(companyId: number, clientId: number, message: string, baseUrl: string): Promise<"emailed" | "page_only"> {
+/** Puts an update on the client's page and emails it. */
+export async function tellClient(companyId: number, clientId: number, message: string, baseUrl: string, from: "contractor" | "assistant" = "contractor"): Promise<"emailed" | "page_only"> {
   const [client] = await db
     .select()
     .from(clientsTable)
     .where(and(eq(clientsTable.id, clientId), eq(clientsTable.companyId, companyId)));
   if (!client) throw new Error("Client not found");
-  await db.insert(pmMessagesTable).values({ companyId, clientId, role: "contractor", content: message });
+  await db.insert(pmMessagesTable).values({ companyId, clientId, role: from, content: message });
   if (!client.email?.trim() || !client.portalToken) return "page_only";
   const { name } = await getCompanyIdentity(companyId);
   try {

@@ -51,5 +51,13 @@ services:
         sync: false
       - key: EMAIL_FROM            # for example updates@rcccrm.com
         sync: false
+      # QuickBooks Online, from the app on developer.intuit.com. Its redirect
+      # address must be <PUBLIC_APP_ORIGIN>/api/quickbooks/callback
+      - key: QBO_CLIENT_ID
+        sync: false
+      - key: QBO_CLIENT_SECRET
+        sync: false
+      - key: QBO_ENVIRONMENT       # "production" once Intuit approves the app
+        sync: false
       - key: ALLOW_PUBLIC_COMPANY_SIGNUP  # set to true when you're ready for new contractors to sign up
         sync: false

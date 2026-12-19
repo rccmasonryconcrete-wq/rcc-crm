@@ -134,12 +134,12 @@ function sanitizeFilename(name: string): string {
   return name.replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 120) || "file";
 }
 
-function getWorkerFromAuthHeader(authHeader?: string): string | null {
+export function getWorkerFromAuthHeader(authHeader?: string): string | null {
   if (!authHeader?.startsWith("Bearer ")) return null;
   return authHeader.slice(7);
 }
 
-async function resolveWorkerFromToken(token: string) {
+export async function resolveWorkerFromToken(token: string) {
   const [worker] = await db
     .select()
     .from(workersTable)
@@ -658,60 +658,10 @@ router.get("/worker-portal/stats", async (req, res) => {
   }
 });
 
-// Worker self-edit of their payroll profile. Classification (W2 vs 1099)
-// is deliberately NOT accepted here — only admins may change it (from the
-// admin Workers screen), since it drives time-clock access, tax forms,
-// and how payroll is computed. Unknown keys are stripped by zod, so a
-// request that still sends `classification` simply has it ignored.
-const WorkerPortalProfileUpdate = z.object({
-  hourlyRate: z.coerce.number().min(0).max(10000).optional(),
-  federalWithholdingPercent: z.coerce.number().min(0).max(100).optional(),
-});
-
-router.patch("/worker-portal/me", async (req, res) => {
-  try {
-    const token = getWorkerFromAuthHeader(req.headers.authorization);
-    if (!token) {
-      res.status(401).json({ error: "Unauthorized" });
-      return;
-    }
-    const worker = await resolveWorkerFromToken(token);
-    if (!worker) {
-      res.status(401).json({ error: "Invalid token" });
-      return;
-    }
-    const parsed = validateBody(req, res, WorkerPortalProfileUpdate);
-    if (!parsed) return;
-    if (parsed.hourlyRate === undefined && parsed.federalWithholdingPercent === undefined) {
-      res.status(400).json({ error: "Nothing to update" });
-      return;
-    }
-    const updates: {
-      hourlyRate?: string;
-      federalWithholdingPercent?: string;
-      updatedAt: Date;
-    } = { updatedAt: new Date() };
-    if (parsed.hourlyRate !== undefined) updates.hourlyRate = String(parsed.hourlyRate);
-    if (parsed.federalWithholdingPercent !== undefined) updates.federalWithholdingPercent = String(parsed.federalWithholdingPercent);
-    const [updated] = await db
-      .update(workersTable)
-      .set(updates)
-      .where(eq(workersTable.id, worker.id))
-      .returning({
-        id: workersTable.id,
-        name: workersTable.name,
-        email: workersTable.email,
-        status: workersTable.status,
-        role: workersTable.role,
-        classification: workersTable.classification,
-        hourlyRate: workersTable.hourlyRate,
-        federalWithholdingPercent: workersTable.federalWithholdingPercent,
-      });
-    res.json(updated);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Failed to update profile" });
-  }
+// Pay rate and withholding are set by the office (Workers screen). Crew used
+// to be able to change their own here.
+router.patch("/worker-portal/me", (_req, res) => {
+  res.status(403).json({ error: "Ask the office to change your pay details." });
 });
 
 // ---------------------------------------------------------------------------
@@ -1547,6 +1497,103 @@ router.get("/worker-portal/jobs/:jobId/folder", async (req, res) => {
   }
 });
 
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+// Moves an assigned, scheduled job to completed: draft invoice, office alert
+// and a note to the rest of the crew. Returns no rows when there was nothing
+// to complete (not assigned, already done).
+export async function completeAssignedLead(
+  tx: Tx,
+  worker: { id: number; companyId: number; name: string },
+  leadId: number,
+) {
+  // Worker must have a row in lead_assignments for this lead — any
+  // assigned crew member can mark the job complete, not just the
+  // primary foreman. We do a cheap existence check inside the tx so
+  // the stage-flip + notification stay atomic.
+  const [assignmentRow] = await tx
+    .select({ id: leadAssignmentsTable.id })
+    .from(leadAssignmentsTable)
+    .where(and(
+      eq(leadAssignmentsTable.companyId, worker.companyId),
+      eq(leadAssignmentsTable.leadId, leadId),
+      eq(leadAssignmentsTable.workerId, worker.id),
+    ))
+    .limit(1);
+  if (!assignmentRow) return [] as Array<{ id: number; firstName: string | null; lastName: string | null; rccNumber: string | null }>;
+
+  const rows = await tx
+    .update(leadsTable)
+    .set({ stage: "completed", updatedAt: new Date() })
+    .where(and(
+      eq(leadsTable.id, leadId),
+      eq(leadsTable.companyId, worker.companyId),
+      eq(leadsTable.stage, "scheduled"),
+      isNull(leadsTable.supersededByLeadId),
+    ))
+    .returning({
+      id: leadsTable.id,
+      firstName: leadsTable.firstName,
+      lastName: leadsTable.lastName,
+      rccNumber: leadsTable.rccNumber,
+    });
+
+  if (rows.length === 0) return rows;
+
+  const lead = rows[0];
+
+  // Mirror the admin pipeline: marking a lead complete creates a
+  // draft invoice on the company's Invoices tab. The helper
+  // no-ops if the lead was never converted to a client or if a
+  // non-void invoice already exists for the client+estimate.
+  await createDraftInvoiceForCompletedLead(tx, worker.companyId, lead.id);
+
+  // Build a human-friendly title for the office. Prefer the RCC #,
+  // fall back to the customer name, fall back to the lead id so
+  // the row is never anonymous.
+  const customerName = `${lead.firstName ?? ""} ${lead.lastName ?? ""}`.trim();
+  const label = lead.rccNumber
+    ? `RCC #${lead.rccNumber}`
+    : customerName || `Lead #${lead.id}`;
+
+  await tx.insert(notificationsTable).values({
+    companyId: worker.companyId,
+    type: "lead_ready_for_invoicing",
+    title: "Job ready for invoicing",
+    message: `${worker.name} marked ${label} complete. Time to send the invoice.`,
+    relatedType: "lead",
+    relatedId: lead.id,
+  });
+
+  // Co-crew notifications: any other worker on the lead_assignments
+  // row for this lead is notified that the job is finished and who
+  // marked it complete. The acting worker (resolved from the bearer
+  // token) is excluded — they already know. See task #262.
+  const coCrew = await tx
+    .select({ workerId: leadAssignmentsTable.workerId })
+    .from(leadAssignmentsTable)
+    .where(and(
+      eq(leadAssignmentsTable.companyId, worker.companyId),
+      eq(leadAssignmentsTable.leadId, lead.id),
+    ));
+  const coCrewRows = coCrew
+    .filter((r) => r.workerId !== worker.id)
+    .map((r) => ({
+      companyId: worker.companyId,
+      workerId: r.workerId,
+      type: "lead_completed_by_crew" as const,
+      title: "A job you were on was completed",
+      message: `${worker.name} marked ${label} complete.`,
+      relatedType: "lead" as const,
+      relatedId: lead.id,
+    }));
+  if (coCrewRows.length > 0) {
+    await tx.insert(notificationsTable).values(coCrewRows);
+  }
+
+  return rows;
+}
+
 // Mark an assigned scheduled lead as complete from the worker portal.
 // This is the worker's "I'm done, send it to the office for invoicing"
 // signal. We:
@@ -1577,93 +1624,7 @@ router.post("/worker-portal/leads/:leadId/complete", async (req, res) => {
     // invoicing" notifications / invoices. Only the request that
     // actually moves the row from scheduled -> completed gets to do
     // the rest; everything else gets a 409.
-    const updated = await db.transaction(async (tx) => {
-      // Worker must have a row in lead_assignments for this lead — any
-      // assigned crew member can mark the job complete, not just the
-      // primary foreman. We do a cheap existence check inside the tx so
-      // the stage-flip + notification stay atomic.
-      const [assignmentRow] = await tx
-        .select({ id: leadAssignmentsTable.id })
-        .from(leadAssignmentsTable)
-        .where(and(
-          eq(leadAssignmentsTable.companyId, worker.companyId),
-          eq(leadAssignmentsTable.leadId, leadId),
-          eq(leadAssignmentsTable.workerId, worker.id),
-        ))
-        .limit(1);
-      if (!assignmentRow) return [] as Array<{ id: number; firstName: string | null; lastName: string | null; rccNumber: string | null }>;
-
-      const rows = await tx
-        .update(leadsTable)
-        .set({ stage: "completed", updatedAt: new Date() })
-        .where(and(
-          eq(leadsTable.id, leadId),
-          eq(leadsTable.companyId, worker.companyId),
-          eq(leadsTable.stage, "scheduled"),
-          isNull(leadsTable.supersededByLeadId),
-        ))
-        .returning({
-          id: leadsTable.id,
-          firstName: leadsTable.firstName,
-          lastName: leadsTable.lastName,
-          rccNumber: leadsTable.rccNumber,
-        });
-
-      if (rows.length === 0) return rows;
-
-      const lead = rows[0];
-
-      // Mirror the admin pipeline: marking a lead complete creates a
-      // draft invoice on the company's Invoices tab. The helper
-      // no-ops if the lead was never converted to a client or if a
-      // non-void invoice already exists for the client+estimate.
-      await createDraftInvoiceForCompletedLead(tx, worker.companyId, lead.id);
-
-      // Build a human-friendly title for the office. Prefer the RCC #,
-      // fall back to the customer name, fall back to the lead id so
-      // the row is never anonymous.
-      const customerName = `${lead.firstName ?? ""} ${lead.lastName ?? ""}`.trim();
-      const label = lead.rccNumber
-        ? `RCC #${lead.rccNumber}`
-        : customerName || `Lead #${lead.id}`;
-
-      await tx.insert(notificationsTable).values({
-        companyId: worker.companyId,
-        type: "lead_ready_for_invoicing",
-        title: "Job ready for invoicing",
-        message: `${worker.name} marked ${label} complete. Time to send the invoice.`,
-        relatedType: "lead",
-        relatedId: lead.id,
-      });
-
-      // Co-crew notifications: any other worker on the lead_assignments
-      // row for this lead is notified that the job is finished and who
-      // marked it complete. The acting worker (resolved from the bearer
-      // token) is excluded — they already know. See task #262.
-      const coCrew = await tx
-        .select({ workerId: leadAssignmentsTable.workerId })
-        .from(leadAssignmentsTable)
-        .where(and(
-          eq(leadAssignmentsTable.companyId, worker.companyId),
-          eq(leadAssignmentsTable.leadId, lead.id),
-        ));
-      const coCrewRows = coCrew
-        .filter((r) => r.workerId !== worker.id)
-        .map((r) => ({
-          companyId: worker.companyId,
-          workerId: r.workerId,
-          type: "lead_completed_by_crew" as const,
-          title: "A job you were on was completed",
-          message: `${worker.name} marked ${label} complete.`,
-          relatedType: "lead" as const,
-          relatedId: lead.id,
-        }));
-      if (coCrewRows.length > 0) {
-        await tx.insert(notificationsTable).values(coCrewRows);
-      }
-
-      return rows;
-    });
+    const updated = await db.transaction((tx) => completeAssignedLead(tx, worker, leadId));
 
     if (updated.length === 0) {
       // Figure out *why* the conditional update missed so the worker

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "wouter";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
@@ -9,6 +9,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
+import { PictureGrid } from "@/components/crew-visit";
+import { compressImage } from "@/lib/compressImage";
 import { apiGet, apiSend } from "@/lib/api";
 import { useLocaleFormatters, useT } from "@/lib/i18n";
 
@@ -148,6 +150,74 @@ function Conversation({ clientId }: { clientId: number }) {
   );
 }
 
+type Site = {
+  visits: { id: number; crew: string; startedAt: string; finishedAt: string | null; outcome: "done" | "return" | null; doneToday: string | null; needed: string | null; pictures: { id: number; phase: "before" | "after"; url: string }[] }[];
+  notes: { id: number; crew: string; content: string; createdAt: string }[];
+  jobPictures: { id: number; url: string }[];
+};
+
+function JobSite({ clientId }: { clientId: number }) {
+  const t = useT();
+  const { relativeTime } = useLocaleFormatters();
+  const { run } = useActions();
+  const queryClient = useQueryClient();
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const key = ["project-manager-site", clientId];
+  const { data } = useQuery({ queryKey: key, queryFn: () => apiGet<Site>(`/project-manager/clients/${clientId}/site`) });
+  if (!data) return null;
+  async function add(files: File[]) {
+    setBusy(true);
+    await run(async () => {
+      for (let i = 0; i < files.length; i += 3) {
+        const form = new FormData();
+        for (const f of await Promise.all(files.slice(i, i + 3).map(compressImage))) form.append("pictures", f);
+        const res = await fetch(`${import.meta.env.BASE_URL.replace(/\/$/, "")}/api/project-manager/clients/${clientId}/pictures`, { method: "POST", credentials: "include", body: form });
+        if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? `Request failed (${res.status})`);
+      }
+    }, () => t("setup.saved"));
+    await queryClient.invalidateQueries({ queryKey: key });
+    setBusy(false);
+  }
+  return (
+    <div className="space-y-5 border-t pt-4">
+      {data.visits.length === 0 && data.notes.length === 0 && <p className="text-sm text-muted-foreground">{t("pmgr.siteNone")}</p>}
+      {data.visits.map((v) => (
+        <div key={v.id} className="space-y-2">
+          <p className="text-sm">
+            <span className="font-medium">{v.crew}</span>{", "}
+            {v.outcome === "done" ? t("pmgr.visitDone") : v.outcome === "return" ? t("pmgr.visitReturn") : t("pmgr.visitOpen")}{", "}
+            <span className="text-muted-foreground">{relativeTime(v.finishedAt ?? v.startedAt)}</span>
+          </p>
+          {v.doneToday && <p className="whitespace-pre-wrap text-sm"><span className="font-medium">{t("crew.doneToday")}</span> {v.doneToday}</p>}
+          {v.needed && <p className="whitespace-pre-wrap text-sm"><span className="font-medium">{t("crew.needed")}</span> {v.needed}</p>}
+          {(["before", "after"] as const).map((phase) => {
+            const pictures = v.pictures.filter((p) => p.phase === phase);
+            return pictures.length > 0 && (
+              <div key={phase} className="space-y-1">
+                <p className="text-sm text-muted-foreground">{t(`crew.${phase}`)}</p>
+                <PictureGrid pictures={pictures} />
+              </div>
+            );
+          })}
+        </div>
+      ))}
+      {data.notes.map((c) => (
+        <div key={c.id} className="text-sm">
+          <span className="text-muted-foreground">{c.crew}, {relativeTime(c.createdAt)}</span>
+          <p className="whitespace-pre-wrap break-words">{c.content}</p>
+        </div>
+      ))}
+      <div className="space-y-2">
+        {data.jobPictures.length > 0 && <p className="text-sm font-medium">{t("pmgr.sitePictures")}</p>}
+        <PictureGrid pictures={data.jobPictures} />
+        <input ref={input} type="file" accept="image/*" multiple className="hidden" onChange={(e) => { const files = Array.from(e.target.files ?? []); e.target.value = ""; if (files.length) void add(files); }} />
+        <Button size="sm" variant="outline" disabled={busy} onClick={() => input.current?.click()}>{busy ? t("crew.sending") : t("pmgr.siteAdd")}</Button>
+      </div>
+    </div>
+  );
+}
+
 const WAIT_STYLE = {
   contractor: "bg-red-100 text-red-900 dark:bg-red-950 dark:text-red-200",
   client: "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200",
@@ -158,7 +228,7 @@ function ProjectItem({ p }: { p: ProjectRow }) {
   const t = useT();
   const { formatDate } = useLocaleFormatters();
   const { run } = useActions();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<"chat" | "site" | null>(null);
   return (
     <li className="p-4" data-testid={`pm-project-${p.clientId}`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -174,12 +244,13 @@ function ProjectItem({ p }: { p: ProjectRow }) {
         <span className={`shrink-0 rounded-md px-2 py-1 text-xs font-medium ${WAIT_STYLE[p.waitingOn]}`}>{t(`pmgr.on.${p.waitingOn}`)}</span>
       </div>
       <div className="mt-2 flex flex-wrap gap-2">
-        <Button size="sm" variant="outline" aria-expanded={open} onClick={() => setOpen(!open)}>{t("pmgr.chat")}</Button>
+        <Button size="sm" variant="outline" aria-expanded={open === "chat"} onClick={() => setOpen(open === "chat" ? null : "chat")}>{t("pmgr.chat")}</Button>
+        <Button size="sm" variant="outline" aria-expanded={open === "site"} onClick={() => setOpen(open === "site" ? null : "site")}>{t("pmgr.site")}</Button>
         <Button size="sm" variant="ghost" onClick={() => void run(() => apiSend(`/project-manager/clients/${p.clientId}`, "PATCH", { paused: !p.paused }))}>
           {p.paused ? t("pmgr.resume") : t("pmgr.pause")}
         </Button>
       </div>
-      {open && <div className="mt-4"><Conversation clientId={p.clientId} /></div>}
+      {open && <div className="mt-4">{open === "chat" ? <Conversation clientId={p.clientId} /> : <JobSite clientId={p.clientId} />}</div>}
     </li>
   );
 }

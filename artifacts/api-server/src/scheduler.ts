@@ -13,6 +13,7 @@ import { runMarketingAutoSweep, runMarketingReplySweep } from "./routes/marketin
 import { sweepPlatUploadReminders } from "./lib/platUploadReminder";
 import { sweepStaleAuthTokens } from "./lib/staleAuthTokenSweep";
 import { sweepAutoCloseTimeEntries } from "./lib/timeEntryAutoClose";
+import { syncAllQuickbooks } from "./lib/quickbooks";
 import { runProjectManagerSweep } from "./lib/projectManager";
 import { sweepExpiredAuditLogEntries } from "./lib/auditLogRetentionSweep";
 
@@ -491,6 +492,16 @@ export function startScheduler() {
     }
     void runDueSweeps();
   }, 60_000);
+
+  // Every 15 minutes: copy new and changed invoices to QuickBooks for
+  // companies that connected it.
+  cron.schedule("7,22,37,52 * * * *", async () => {
+    try {
+      await syncAllQuickbooks();
+    } catch (err) {
+      console.error("[Scheduler] QuickBooks sync failed:", err);
+    }
+  });
 
   // Every 15 minutes in the daytime: the AI project manager looks for
   // projects that moved, reminders that are due and questions to ask. Only

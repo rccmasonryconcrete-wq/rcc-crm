@@ -1,26 +1,18 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useLocation, useParams, Link } from "wouter";
-import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Dialog,
-  DialogContent,
-  DialogTitle,
-  DialogFooter,
-} from "@/components/ui/dialog";
 import {
   ArrowLeft,
   MapPin,
   Phone,
   Mail,
   CalendarDays,
-  Loader2,
-  DollarSign,
   ClipboardList,
-  CheckCircle2,
 } from "lucide-react";
+import { CrewVisit } from "@/components/crew-visit";
 import { useT, translate, getCurrentLocale } from "@/lib/i18n";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
@@ -37,17 +29,6 @@ async function apiFetch<T = unknown>(path: string, init?: RequestInit): Promise<
     throw new Error(typeof body.error === "string" ? body.error : translate("lead.requestFailed", { status: res.status }));
   }
   return body as T;
-}
-
-// Localised payout formatter. Spanish locale uses "1.234,56" grouping
-// while English uses "1,234.56"; both keep two fraction digits.
-function formatPayout(
-  payout: number | null | undefined,
-  notSetLabel: string,
-): string {
-  if (payout == null) return notSetLabel;
-  const locale = getCurrentLocale();
-  return `$${payout.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 interface CoAssignedWorker {
@@ -68,23 +49,16 @@ interface LeadDetail {
   projectedStartDate: string | null;
   notes: string | null;
   stage: string;
-  // True when this worker is the primary (foreman) on this lead.
-  // Pricing is surfaced iff isPrimary === true; role does not factor
-  // in, so this flag is the full pricing gate.
   isPrimary: boolean;
   // Everyone else on the crew, sorted primary-first. The current
   // worker is not included.
   coAssignedWorkers: CoAssignedWorker[];
-  // The API omits `payout` entirely for co-assigned (non-primary)
-  // workers, so it's optional.
-  payout?: number | null;
 }
 
 export default function WorkerLeadDetail() {
   const params = useParams<{ leadId: string }>();
   const leadId = Number(params.leadId);
   const [, navigate] = useLocation();
-  const qc = useQueryClient();
   const t = useT();
   const locale = getCurrentLocale();
 
@@ -100,32 +74,6 @@ export default function WorkerLeadDetail() {
     queryFn: () => apiFetch<LeadDetail>(`/worker-portal/leads/${leadId}`),
     enabled: Number.isFinite(leadId),
   });
-
-  // The payout card is gated purely on `lead.isPrimary`. The server
-  // already omits `payout` for non-primaries, so we don't need to
-  // round-trip the worker role here.
-
-  // POST /worker-portal/leads/:id/complete moves the lead to "completed"
-  // server-side and fires the admin notification. On success we kick the
-  // user back to the dashboard — the lead won't appear in their list any
-  // more (it's no longer "scheduled"), so staying on this page would just
-  // show a stale 404 next refresh.
-  const completeMutation = useMutation<{ ok: true }, Error>({
-    mutationFn: () =>
-      apiFetch<{ ok: true }>(`/worker-portal/leads/${leadId}/complete`, {
-        method: "POST",
-      }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["worker-assigned-leads"] });
-      qc.invalidateQueries({ queryKey: ["worker-lead", leadId] });
-      navigate("/worker-portal/jobs");
-    },
-    onError: (err) => {
-      alert(err.message || t("wld.alert.completeFailed"));
-    },
-  });
-
-  const [confirmCompleteOpen, setConfirmCompleteOpen] = useState(false);
 
   if (!Number.isFinite(leadId)) {
     return (
@@ -179,7 +127,7 @@ export default function WorkerLeadDetail() {
         <div className="flex-1 min-w-0">
           <div className="font-semibold text-foreground truncate">{fullName}</div>
           {lead.rccNumber && (
-            <div className="text-xs font-mono text-muted-foreground">RCC #{lead.rccNumber}</div>
+            <div className="text-xs font-mono text-muted-foreground">#{lead.rccNumber}</div>
           )}
         </div>
         <Badge className="bg-yellow-500 hover:bg-yellow-500 text-white text-[10px] shrink-0">
@@ -299,33 +247,6 @@ export default function WorkerLeadDetail() {
           </section>
         )}
 
-        {/* Payout card — only the lead's primary sees pricing.
-            Co-assigned crew see the same job card but no deal value.
-            Role doesn't factor in; `isPrimary` is the full gate. */}
-        {lead.isPrimary && (
-          <section
-            className="bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 rounded-2xl p-4 shadow-sm"
-            data-testid="card-payout"
-          >
-            <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-full bg-emerald-500/15 flex items-center justify-center shrink-0">
-                <DollarSign className="h-5 w-5 text-emerald-700 dark:text-emerald-300" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="text-xs uppercase tracking-wide text-emerald-700/80 dark:text-emerald-300/80 font-semibold">
-                  {t("wld.payoutLabel")}
-                </div>
-                <div
-                  className="text-2xl font-bold text-emerald-800 dark:text-emerald-200 leading-tight"
-                  data-testid="text-payout"
-                >
-                  {formatPayout(lead.payout, t("wld.payoutNotSet"))}
-                </div>
-              </div>
-            </div>
-          </section>
-        )}
-
         {/* Scope of work */}
         <section
           className="bg-card border border-border/50 rounded-2xl p-4 shadow-sm"
@@ -345,82 +266,8 @@ export default function WorkerLeadDetail() {
           )}
         </section>
 
-        {/* Mark Complete — sends the job back to the office for invoicing.
-            We open a small confirm dialog first so a thumb-tap doesn't
-            accidentally close the job out, since this is a one-way action
-            from the worker's perspective (only an admin can re-open it). */}
-        <section
-          className="bg-card border border-border/50 rounded-2xl p-4 shadow-sm space-y-3"
-          data-testid="card-mark-complete"
-        >
-          <div>
-            <h2 className="text-sm font-semibold text-foreground flex items-center gap-2">
-              <CheckCircle2 className="h-4 w-4 text-emerald-600" /> {t("wld.finishedTitle")}
-            </h2>
-            <p className="text-xs text-muted-foreground mt-1">
-              {t("wld.finishedSub")}
-            </p>
-          </div>
-          <Button
-            className="w-full rounded-xl h-11 bg-emerald-600 hover:bg-emerald-600/90 text-white"
-            onClick={() => setConfirmCompleteOpen(true)}
-            disabled={completeMutation.isPending}
-            data-testid="button-mark-complete"
-          >
-            {completeMutation.isPending ? (
-              <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> {t("common.sending")}</>
-            ) : (
-              <><CheckCircle2 className="h-4 w-4 mr-2" /> {t("wld.markComplete")}</>
-            )}
-          </Button>
-        </section>
+        <CrewVisit leadId={leadId} />
       </div>
-
-      {/* Confirm-complete modal */}
-      <Dialog
-        open={confirmCompleteOpen}
-        onOpenChange={(open) => {
-          if (!completeMutation.isPending) setConfirmCompleteOpen(open);
-        }}
-      >
-        <DialogContent className="sm:max-w-sm rounded-2xl p-0 overflow-hidden border-border/50 shadow-2xl flex flex-col max-h-[90vh]">
-          <div className="bg-secondary/50 p-5 border-b border-border/50 shrink-0">
-            <DialogTitle className="text-lg font-display flex items-center gap-2">
-              <CheckCircle2 className="h-4 w-4 text-emerald-600" /> {t("wld.confirmTitle")}
-            </DialogTitle>
-          </div>
-          <div className="p-5 space-y-3 overflow-y-auto min-h-0 flex-1">
-            <p className="text-sm text-foreground">
-              {t("wld.confirmBody")}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {t("wld.confirmFooter")}
-            </p>
-          </div>
-          <DialogFooter className="p-5 border-t border-border/50 bg-background gap-2 shrink-0">
-            <Button
-              variant="outline"
-              className="rounded-xl"
-              disabled={completeMutation.isPending}
-              onClick={() => setConfirmCompleteOpen(false)}
-            >
-              {t("common.cancel")}
-            </Button>
-            <Button
-              className="rounded-xl bg-emerald-600 hover:bg-emerald-600/90 text-white"
-              disabled={completeMutation.isPending}
-              onClick={() => completeMutation.mutate()}
-              data-testid="button-confirm-mark-complete"
-            >
-              {completeMutation.isPending ? (
-                <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> {t("common.sending")}</>
-              ) : (
-                t("wld.confirmYes")
-              )}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "wouter";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronDown, Circle, Loader2, X } from "lucide-react";
 import { PageHeader } from "@/components/layout";
 import { useAuthContext } from "@/components/auth-provider";
@@ -14,7 +14,7 @@ import { useToast } from "@/hooks/use-toast";
 import { apiGet, apiSend } from "@/lib/api";
 import { companyLogoUrl } from "@/lib/brand-logo";
 import { SETUP_PROFILE_KEY, SETUP_STATUS_KEY, useSetupProfile, useSetupStatus, type SetupProfile, type SetupStatus, type SetupStepKey } from "@/lib/setup";
-import { useT } from "@/lib/i18n";
+import { useLocaleFormatters, useT } from "@/lib/i18n";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 const COLORS = ["#1F3A5F", "#7A1F1F", "#1E5B3A", "#B45309", "#4A3728", "#334155", "#0F6E84", "#111111"];
@@ -325,6 +325,62 @@ function TeamSection({ status }: SectionProps) {
   );
 }
 
+type QuickBooks = {
+  connected: boolean; needsReconnect: boolean; companyName: string | null; lastSyncAt: string | null; invoicesCopied: number;
+  problems: { invoiceNumber: string; message: string }[];
+};
+
+function QuickBooksSection({ status, refresh, tell }: SectionProps) {
+  const t = useT();
+  const { relativeTime } = useLocaleFormatters();
+  const queryClient = useQueryClient();
+  const key = ["quickbooks"];
+  const { data } = useQuery({ queryKey: key, queryFn: () => apiGet<QuickBooks>("/quickbooks/status"), enabled: status.hasAccess });
+  if (!status.hasAccess) return <p className="text-sm text-muted-foreground">{t("setup.needTrial")}</p>;
+  if (!data) return null;
+  const connect = async () => {
+    try {
+      window.location.href = (await apiSend<{ url: string }>("/quickbooks/connect", "POST")).url;
+    } catch (e) {
+      tell((e as Error).message, true);
+    }
+  };
+  const act = async (path: string) => {
+    try {
+      queryClient.setQueryData(key, await apiSend<QuickBooks>(path, "POST"));
+      await refresh();
+    } catch (e) {
+      tell((e as Error).message, true);
+    }
+  };
+  if (!data.connected) {
+    return (
+      <div className="space-y-4">
+        <p className="text-sm text-muted-foreground">{data.needsReconnect ? t("setup.qb.expired") : t("setup.qb.from")}</p>
+        <SaveButton onSave={connect} label={t(data.needsReconnect ? "setup.qb.reconnect" : "setup.qb.connect")} />
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-4">
+      <p className="font-medium">{data.companyName ? t("setup.qb.on", { name: data.companyName }) : t("setup.qb.onNoName")}</p>
+      <p className="text-sm text-muted-foreground">
+        {t("setup.qb.count", { n: data.invoicesCopied })}
+        {data.lastSyncAt && `. ${t("setup.qb.last", { when: relativeTime(data.lastSyncAt) })}`}
+      </p>
+      {data.problems.length > 0 && (
+        <ul className="space-y-1 text-sm text-destructive">
+          {data.problems.map((p) => <li key={p.invoiceNumber}>{t("setup.qb.invoice", { n: p.invoiceNumber, message: p.message })}</li>)}
+        </ul>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <SaveButton onSave={() => act("/quickbooks/sync")} label={t("setup.qb.sync")} />
+        <Button variant="ghost" onClick={() => void act("/quickbooks/disconnect")}>{t("setup.qb.off")}</Button>
+      </div>
+    </div>
+  );
+}
+
 const SECTIONS: Record<SetupStepKey, { text: string; Body: (p: SectionProps) => ReactNode }> = {
   trial: { text: "trial", Body: TrialSection },
   company: { text: "company", Body: CompanySection },
@@ -334,6 +390,7 @@ const SECTIONS: Record<SetupStepKey, { text: string; Body: (p: SectionProps) => 
   payments: { text: "pay", Body: PaymentsSection },
   project_manager: { text: "pm", Body: ProjectManagerSection },
   share_form: { text: "form", Body: ShareSection },
+  quickbooks: { text: "qb", Body: QuickBooksSection },
   team: { text: "team", Body: TeamSection },
 };
 
@@ -373,6 +430,16 @@ export default function Setup() {
     setOpen("payments");
     window.history.replaceState(null, "", window.location.pathname);
     void apiGet("/connect/status?refresh=1").catch(() => undefined).then(refresh);
+  }, []);
+
+  // Back from QuickBooks.
+  useEffect(() => {
+    const result = new URLSearchParams(window.location.search).get("quickbooks");
+    if (!result) return;
+    picked.current = true;
+    setOpen("quickbooks");
+    window.history.replaceState(null, "", window.location.pathname);
+    tell(t(result === "connected" ? "setup.qb.connected" : "setup.qb.failed"), result !== "connected");
   }, []);
 
   // Start on the first thing left to do.
