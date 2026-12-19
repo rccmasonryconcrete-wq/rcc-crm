@@ -228,6 +228,15 @@ async function setArchivedForInvoice(
   }
 }
 
+// What marking an invoice paid by hand also does, for one paid online.
+export async function settleInvoiceFollowUps(
+  invoice: typeof invoicesTable.$inferSelect,
+  companyId: number,
+): Promise<void> {
+  await setArchivedForInvoice(invoice.jobId, invoice.clientId, companyId, shouldArchiveInvoice(invoice));
+  await maybeSendReviewRequestEmail(invoice, companyId);
+}
+
 router.get("/invoices", async (req, res) => {
   try {
     const companyId = req.user?.companyId;

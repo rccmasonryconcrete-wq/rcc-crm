@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { db, leadsTable, clientsTable, estimatesTable, invoicesTable, scheduleTable, jobsTable, jobDocumentsTable, workersTable, notificationsTable, leadAssignmentsTable, leadEstimatesTable, type Lead, type MaterialLineItem, type LaborLineItem } from "@workspace/db";
-import { eq, lt, sql, inArray, and, desc, isNull } from "drizzle-orm";
+import { eq, lt, gte, sql, inArray, and, desc, isNull } from "drizzle-orm";
 import { randomBytes } from "crypto";
 import { z } from "zod";
 import {
@@ -1876,6 +1876,8 @@ export const FOLLOW_UP_DELAY_MS = 2 * 24 * 60 * 60 * 1000;
 
 export async function sendAutoLeadFollowUps(): Promise<{ sent: number; failed: number; considered: number }> {
   const cutoff = new Date(Date.now() - FOLLOW_UP_DELAY_MS);
+  // If email was down for a while, don't surprise people who asked weeks ago.
+  const oldest = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000);
 
   const dueLeads = await db
     .select()
@@ -1885,6 +1887,7 @@ export async function sendAutoLeadFollowUps(): Promise<{ sent: number; failed: n
       isNull(leadsTable.supersededByLeadId),
       isNull(leadsTable.autoFollowUpSentAt),
       lt(leadsTable.createdAt, cutoff),
+      gte(leadsTable.createdAt, oldest),
     ));
 
   let sent = 0;

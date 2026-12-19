@@ -31,6 +31,59 @@ async function outlookGraphFetch(
   return res;
 }
 
+/**
+ * Resend (resend.com) sends email on any host. It is used whenever
+ * RESEND_API_KEY and EMAIL_FROM are set; otherwise the Replit Outlook
+ * connection is tried as before.
+ *   EMAIL_FROM  an address on a domain verified in Resend, e.g. updates@rcccrm.com
+ */
+function resendConfig(): { key: string; from: string } | null {
+  const key = (process.env.RESEND_API_KEY ?? "").trim();
+  const from = (process.env.EMAIL_FROM ?? "").trim();
+  return key && from ? { key, from } : null;
+}
+
+async function sendViaResend(
+  config: { key: string; from: string },
+  msg: {
+    to: string;
+    subject: string;
+    html: string;
+    displayName: string | null;
+    replyTo: string | null;
+    attachments?: { name: string; contentBytes: string; contentType: string }[];
+  },
+): Promise<void> {
+  // Names come from company settings: keep them from breaking out of the
+  // quoted display name.
+  const name = (msg.displayName ?? "").replace(/["\\<>\r\n]/g, "").trim();
+  const res = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${config.key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      from: name ? `"${name}" <${config.from}>` : config.from,
+      to: [msg.to],
+      subject: msg.subject.replace(/[\r\n]+/g, " "),
+      html: msg.html,
+      ...(msg.replyTo ? { reply_to: msg.replyTo } : {}),
+      ...(msg.attachments?.length
+        ? {
+            attachments: msg.attachments.map((a) => ({
+              filename: a.name,
+              content: a.contentBytes,
+              content_type: a.contentType,
+            })),
+          }
+        : {}),
+    }),
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (!res.ok) {
+    const detail = (await res.text().catch(() => "")).slice(0, 300);
+    throw new Error(`Email could not be sent (${res.status}): ${detail}`);
+  }
+}
+
 export async function sendOutlookEmail(opts: {
   to: string;
   subject: string;
@@ -53,6 +106,19 @@ export async function sendOutlookEmail(opts: {
     const identity = await getCompanyEmailIdentity(opts.companyId);
     if (!replyTo && identity.email) replyTo = identity.email;
     if (!displayName && identity.displayName) displayName = identity.displayName;
+  }
+
+  const resend = resendConfig();
+  if (resend) {
+    await sendViaResend(resend, {
+      to: opts.to,
+      subject: opts.subject,
+      html: opts.html,
+      displayName,
+      replyTo,
+      attachments: opts.attachments,
+    });
+    return;
   }
 
   const message: any = {
@@ -127,6 +193,7 @@ export async function findLatestReplyFromSender(opts: {
 }
 
 export async function isOutlookConfigured(): Promise<boolean> {
+  if (resendConfig()) return true;
   try {
     // A cheap real request is the only reliable signal: connection listings
     // can claim "added" while the credential proxy has nothing to serve.

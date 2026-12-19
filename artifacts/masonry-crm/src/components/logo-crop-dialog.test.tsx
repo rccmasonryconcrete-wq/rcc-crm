@@ -205,6 +205,8 @@ describe("LogoCropDialog SVG bypass", () => {
       let body: unknown = undefined;
       if (typeof init?.body === "string") {
         try { body = JSON.parse(init.body); } catch { body = init.body; }
+      } else if (init?.body instanceof FormData) {
+        body = init.body;
       }
       seen.push({ url, method, body });
 
@@ -214,16 +216,7 @@ describe("LogoCropDialog SVG bypass", () => {
       if (url.endsWith("/api/auth/companies") && method === "GET") {
         return jsonResponse([]);
       }
-      if (url.endsWith("/api/storage/uploads/request-url") && method === "POST") {
-        return jsonResponse({
-          uploadURL: "https://storage.example.test/upload/abc",
-          objectPath: "logos/acme.svg",
-        });
-      }
-      if (url.startsWith("https://storage.example.test/upload") && method === "PUT") {
-        return new Response(null, { status: 200 });
-      }
-      if (url.endsWith("/api/auth/companies/current/logo") && method === "POST") {
+      if (url.endsWith("/api/onboarding/logo") && method === "POST") {
         return jsonResponse({ logoUrl: "/logos/acme.svg" });
       }
 
@@ -259,25 +252,14 @@ describe("LogoCropDialog SVG bypass", () => {
         fireEvent.change(fileInput!, { target: { files: [svgFile] } });
       });
 
-      // The presign request should have been made with the SVG's contentType,
-      // proving the upload pipeline ran without going through the crop step.
+      // The file goes straight to the server, proving the upload ran without
+      // going through the crop step.
       await waitFor(() => {
-        const presign = seen.find(
-          (r) => r.url.endsWith("/api/storage/uploads/request-url") && r.method === "POST",
-        );
-        expect(presign).toBeTruthy();
-        expect((presign!.body as { contentType: string }).contentType).toBe("image/svg+xml");
-      });
-
-      // And the save endpoint should ultimately get a POST with the SVG mime,
-      // mirroring what happens when the user picks an SVG in production.
-      await waitFor(() => {
-        const save = seen.find(
-          (r) =>
-            r.url.endsWith("/api/auth/companies/current/logo") && r.method === "POST",
-        );
+        const save = seen.find((r) => r.url.endsWith("/api/onboarding/logo") && r.method === "POST");
         expect(save).toBeTruthy();
-        expect((save!.body as { contentType: string }).contentType).toBe("image/svg+xml");
+        const logo = (save!.body as FormData).get("logo") as File;
+        expect(logo.type).toBe("image/svg+xml");
+        expect(logo.name).toBe("vector-mark.svg");
       });
 
       // Crucially, the crop dialog must never have opened — its title is the

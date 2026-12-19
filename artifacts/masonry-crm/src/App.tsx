@@ -61,6 +61,9 @@ import AuditLog from "@/pages/audit-log";
 import Marketing from "@/pages/marketing";
 import JobRequests from "@/pages/job-requests";
 import Landing from "@/pages/landing";
+import Setup from "@/pages/setup";
+import ProjectManager from "@/pages/project-manager";
+import { SetupBanner } from "@/components/setup-banner";
 import Billing, { useBillingStatus } from "@/pages/billing";
 
 function RedirectTo({ to }: { to: string }) {
@@ -135,7 +138,7 @@ const queryClient = new QueryClient({
 function BillingGate({ children }: { children: React.ReactNode }) {
   const { data } = useBillingStatus();
   const [location] = useLocation();
-  if (data && data.enabled && !data.hasAccess && location !== "/billing") {
+  if (data && data.enabled && !data.hasAccess && location !== "/billing" && location !== "/setup") {
     return <Billing locked />;
   }
   return <>{children}</>;
@@ -151,9 +154,12 @@ function AdminRouter({ isPm = false }: { isPm?: boolean }) {
   return (
     <Layout mode={isPm ? "foreman" : "admin"}>
       <BillingGate>
+      {!isPm && <SetupBanner />}
       <Switch>
         <Route path="/" component={Dashboard} />
         <Route path="/billing">{() => <Billing />}</Route>
+        {!isPm && <Route path="/setup" component={Setup} />}
+        <Route path="/project-manager" component={ProjectManager} />
         <Route path="/operations" component={Operations} />
         <Route path="/clients" component={Clients} />
         <Route path="/jobs">{() => <Jobs mode="scheduled" />}</Route>

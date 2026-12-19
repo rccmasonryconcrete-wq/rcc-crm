@@ -521,29 +521,10 @@ export default function Settings() {
   const uploadLogoBlob = async (blob: Blob, fileName: string, contentType: string) => {
     setLogoUploading(true);
     try {
-      const presignRes = await fetch(`${BASE}/api/storage/uploads/request-url`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({ name: fileName, size: blob.size, contentType }),
-      });
-      const presign = await presignRes.json();
-      if (!presignRes.ok) throw new Error(presign.error || t("settings.logo.startUploadFailed"));
-
-      const putRes = await fetch(presign.uploadURL, {
-        method: "PUT",
-        headers: { "Content-Type": contentType || "application/octet-stream" },
-        body: blob,
-      });
-      if (!putRes.ok) throw new Error(t("settings.logo.uploadFailed"));
-
-      const saveRes = await fetch(`${BASE}/api/auth/companies/current/logo`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({ objectPath: presign.objectPath, contentType, size: blob.size }),
-      });
-      const saved = await saveRes.json();
+      const form = new FormData();
+      form.append("logo", new File([blob], fileName, { type: contentType }));
+      const saveRes = await fetch(`${BASE}/api/onboarding/logo`, { method: "POST", credentials: "include", body: form });
+      const saved = await saveRes.json().catch(() => ({}));
       if (!saveRes.ok) throw new Error(saved.error || t("settings.logo.saveFailed"));
 
       setLogoUrl(saved.logoUrl ?? null);

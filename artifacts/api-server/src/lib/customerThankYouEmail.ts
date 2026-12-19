@@ -1,5 +1,6 @@
 import { sendOutlookEmail } from "./outlookClient";
 import { getCompanyIdentity } from "./companyIdentity";
+import { getCompanyProfile, thankYouText } from "./companyProfile";
 
 function escapeHtml(value: string): string {
   return value
@@ -28,6 +29,8 @@ export async function sendCustomerThankYouEmail(params: {
 
   const identity = await getCompanyIdentity(params.companyId ?? null);
   const safeCompany = escapeHtml(identity.name);
+  const profile = params.companyId ? await getCompanyProfile(params.companyId) : null;
+  const opening = escapeHtml(thankYouText(identity.name, profile?.thankYouMessage ?? null, true)).replace(/\n/g, "<br/>");
   const phone = (identity.phone ?? "").trim();
 
   const rawName = (params.firstName || "").trim();
@@ -44,7 +47,7 @@ export async function sendCustomerThankYouEmail(params: {
   const htmlBody = `
     <div style="font-family: Arial, Helvetica, sans-serif; color: #1a1a1a; line-height: 1.6; max-width: 560px; margin: 0 auto;">
       <p>Hi${escapeHtml(greetingName)},</p>
-      <p>Thank you for filling out our form. We've received your request and truly appreciate you reaching out to <strong>${safeCompany}</strong>.</p>
+      <p>${opening}</p>
       <p>A member of our team will contact you <strong>within the next 24 hours</strong> to schedule a site visit and get your quote issued.</p>
       ${phoneLine}
       <p style="margin-top: 24px;">Talk soon,<br/><strong>${safeCompany}</strong></p>

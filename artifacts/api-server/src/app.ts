@@ -7,7 +7,7 @@ import cookieParser from "cookie-parser";
 import { authMiddleware } from "./middlewares/authMiddleware";
 import { auditMiddleware } from "./middlewares/auditMiddleware";
 import router from "./routes";
-import { stripeWebhookHandler } from "./routes/billing";
+import { connectWebhookHandler, stripeWebhookHandler } from "./routes/billing";
 import storageRouter from "./routes/storage";
 import leadContractsRouter from "./routes/lead-contracts";
 
@@ -19,6 +19,7 @@ app.use(cookieParser());
 // Stripe webhook needs the raw request body to verify Stripe's signature,
 // so it is registered before the JSON parser and before auth.
 app.post("/api/billing/webhook", express.raw({ type: "application/json" }), stripeWebhookHandler);
+app.post("/api/billing/connect-webhook", express.raw({ type: "application/json" }), connectWebhookHandler);
 
 app.use(express.json({ limit: "20mb" }));
 app.use(express.urlencoded({ extended: true, limit: "20mb" }));

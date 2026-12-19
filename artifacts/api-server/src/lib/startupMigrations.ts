@@ -1110,3 +1110,114 @@ export async function applyAddCompaniesBilling(): Promise<void> {
     );
   `);
 }
+
+// Setup checklist, personalization, connected Stripe accounts and the AI
+// project manager. New tables only: no existing table is altered.
+export async function applyAddProjectManagerTables(): Promise<void> {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS company_profiles (
+      company_id integer PRIMARY KEY REFERENCES companies(id) ON DELETE CASCADE,
+      brand_color text,
+      services jsonb NOT NULL DEFAULT '[]'::jsonb,
+      service_area text,
+      business_hours text,
+      license_number text,
+      intake_headline text,
+      thank_you_message text,
+      email_signature text,
+      deposit_percent integer NOT NULL DEFAULT 25,
+      setup_done jsonb NOT NULL DEFAULT '[]'::jsonb,
+      setup_dismissed_at timestamp,
+      test_email_sent_at timestamp,
+      stripe_account_id text UNIQUE,
+      stripe_charges_enabled boolean NOT NULL DEFAULT false,
+      stripe_payouts_enabled boolean NOT NULL DEFAULT false,
+      stripe_details_submitted boolean NOT NULL DEFAULT false,
+      pm_enabled boolean NOT NULL DEFAULT false,
+      pm_enabled_at timestamp,
+      pm_reminder_days integer NOT NULL DEFAULT 3,
+      pm_tone text NOT NULL DEFAULT 'friendly',
+      created_at timestamp NOT NULL DEFAULT now(),
+      updated_at timestamp NOT NULL DEFAULT now()
+    );
+    CREATE TABLE IF NOT EXISTS company_logos (
+      company_id integer PRIMARY KEY REFERENCES companies(id) ON DELETE CASCADE,
+      content_type text NOT NULL,
+      data_base64 text NOT NULL,
+      updated_at timestamp NOT NULL DEFAULT now()
+    );
+    CREATE TABLE IF NOT EXISTS pm_projects (
+      id serial PRIMARY KEY,
+      company_id integer NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+      client_id integer NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+      step text NOT NULL,
+      step_since timestamp NOT NULL DEFAULT now(),
+      reminders_sent integer NOT NULL DEFAULT 0,
+      last_reminder_at timestamp,
+      quiet boolean NOT NULL DEFAULT false,
+      paused boolean NOT NULL DEFAULT false,
+      created_at timestamp NOT NULL DEFAULT now(),
+      CONSTRAINT pm_projects_company_client_unique UNIQUE (company_id, client_id)
+    );
+    CREATE TABLE IF NOT EXISTS pm_messages (
+      id serial PRIMARY KEY,
+      company_id integer NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+      client_id integer NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+      role text NOT NULL,
+      content text NOT NULL,
+      created_at timestamp NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS pm_messages_company_client_idx ON pm_messages (company_id, client_id, id);
+    CREATE TABLE IF NOT EXISTS pm_questions (
+      id serial PRIMARY KEY,
+      company_id integer NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+      client_id integer NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+      kind text NOT NULL,
+      question text NOT NULL,
+      status text NOT NULL DEFAULT 'open',
+      answer text,
+      overdue_at timestamp,
+      created_at timestamp NOT NULL DEFAULT now(),
+      answered_at timestamp
+    );
+    CREATE INDEX IF NOT EXISTS pm_questions_company_status_idx ON pm_questions (company_id, status);
+    CREATE UNIQUE INDEX IF NOT EXISTS pm_questions_one_open_per_kind
+      ON pm_questions (company_id, client_id, kind)
+      WHERE status = 'open' AND kind <> 'client_question';
+    CREATE TABLE IF NOT EXISTS pm_knowledge (
+      id serial PRIMARY KEY,
+      company_id integer NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+      topic text NOT NULL,
+      content text NOT NULL,
+      approved boolean NOT NULL DEFAULT false,
+      created_at timestamp NOT NULL DEFAULT now(),
+      updated_at timestamp NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS pm_knowledge_company_idx ON pm_knowledge (company_id);
+    CREATE TABLE IF NOT EXISTS pm_emails (
+      id serial PRIMARY KEY,
+      company_id integer NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+      client_id integer REFERENCES clients(id) ON DELETE CASCADE,
+      dedupe_key text NOT NULL UNIQUE,
+      kind text NOT NULL,
+      subject text NOT NULL,
+      created_at timestamp NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS pm_emails_company_client_idx ON pm_emails (company_id, client_id);
+    CREATE TABLE IF NOT EXISTS client_payments (
+      id serial PRIMARY KEY,
+      company_id integer NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+      client_id integer NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+      kind text NOT NULL,
+      job_id integer,
+      invoice_id integer,
+      milestone_index integer,
+      amount_cents integer NOT NULL,
+      stripe_session_id text NOT NULL UNIQUE,
+      status text NOT NULL DEFAULT 'open',
+      created_at timestamp NOT NULL DEFAULT now(),
+      paid_at timestamp
+    );
+    CREATE INDEX IF NOT EXISTS client_payments_company_client_idx ON client_payments (company_id, client_id);
+  `);
+}

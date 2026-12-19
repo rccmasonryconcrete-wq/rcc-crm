@@ -28,6 +28,8 @@ import {
   Users,
   ClipboardList,
   SearchCheck,
+  MessagesSquare,
+  ListChecks,
   Folder, CreditCard } from "lucide-react";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -37,6 +39,7 @@ import { useAuthContext } from "@/components/auth-provider";
 import { LanguageToggleSidebar, useT } from "@/lib/i18n";
 import { NotificationBell } from "@/components/notification-bell";
 import { WorkerNotificationBell } from "@/components/worker-notification-bell";
+import { apiGet } from "@/lib/api";
 import { companyLogoUrl } from "@/lib/brand-logo";
 import { useListRtpLeads, useListInvoices, useListJobs } from "@workspace/api-client-react";
 import { isJobInProgress, todayLocalDate } from "@/lib/jobStatus";
@@ -48,7 +51,7 @@ type NavItem = {
   icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
   // When set, this item renders a live count badge (urgency signal). The
   // count is computed in Layout and threaded down by badge key.
-  badge?: "rtp" | "scheduled" | "inProgress" | "invoices";
+  badge?: "pmQuestions" | "rtp" | "scheduled" | "inProgress" | "invoices";
   // Other routes that should highlight this item (e.g. every job stage
   // highlights "Jobs").
   matches?: string[];
@@ -97,6 +100,7 @@ const JOB_STAGE_ROUTES = JOB_STAGES.map((st) => st.href);
 const adminNavigation: NavEntry[] = [
   { name: "Today", nameKey: "nav.today", href: "/", icon: LayoutDashboard },
   { name: "Jobs", nameKey: "nav.jobs", href: "/estimates", icon: Briefcase, badge: "rtp", matches: JOB_STAGE_ROUTES },
+  { name: "Project manager", nameKey: "nav.projectManager", href: "/project-manager", icon: MessagesSquare, badge: "pmQuestions" },
   { name: "Customers", nameKey: "nav.customers", href: "/clients", icon: Users },
   { name: "Calendar", nameKey: "nav.calendar", href: "/schedule", icon: CalendarDays },
   {
@@ -133,6 +137,7 @@ const adminNavigation: NavEntry[] = [
       { name: "Billing", nameKey: "nav.billing", href: "/billing", icon: CreditCard },
     ],
   },
+  { name: "Get set up", nameKey: "nav.setup", href: "/setup", icon: ListChecks },
   { name: "Settings", nameKey: "nav.settings", href: "/settings", icon: Settings },
 ];
 
@@ -148,6 +153,7 @@ const workerNavigation: NavEntry[] = [
 const foremanNavigation: NavEntry[] = [
   { name: "Today", nameKey: "nav.today", href: "/", icon: LayoutDashboard },
   { name: "Jobs", nameKey: "nav.jobs", href: "/estimates", icon: Briefcase, badge: "rtp", matches: JOB_STAGE_ROUTES },
+  { name: "Project manager", nameKey: "nav.projectManager", href: "/project-manager", icon: MessagesSquare, badge: "pmQuestions" },
   { name: "Customers", nameKey: "nav.customers", href: "/clients", icon: Users },
   { name: "Calendar", nameKey: "nav.calendar", href: "/schedule", icon: CalendarDays },
   { name: "Settings", nameKey: "nav.settings", href: "/settings", icon: Settings },
@@ -278,7 +284,16 @@ export function Layout({ children, mode }: { children: React.ReactNode; mode: "a
   const navToday = todayLocalDate();
   const inProgressCount = navJobs?.filter((job) => isJobInProgress(job, navToday)).length ?? 0;
   const scheduledCount = (navJobs?.length ?? 0) - inProgressCount;
+  const { data: pmCount } = useQuery({
+    queryKey: ["project-manager-count"],
+    queryFn: () => apiGet<{ open: number }>("/project-manager/count"),
+    enabled: mode !== "employee",
+    staleTime: 30_000,
+    refetchInterval: 120_000,
+    retry: false,
+  });
   const badgeCounts: BadgeCounts = {
+    pmQuestions: pmCount?.open ?? 0,
     rtp: rtpCount,
     scheduled: scheduledCount,
     inProgress: inProgressCount,

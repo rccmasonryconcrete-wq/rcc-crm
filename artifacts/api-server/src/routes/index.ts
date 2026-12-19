@@ -40,6 +40,9 @@ import marketingRouter from "./marketing";
 import brandingRouter from "./branding";
 import jobRequestsRouter from "./job-requests";
 import billingRouter, { requireActiveSubscription } from "./billing";
+import onboardingRouter from "./onboarding";
+import connectRouter from "./connect";
+import { projectManagerPublicRouter, projectManagerRouter } from "./project-manager";
 import invoiceFolderRouter, { invoiceFolderRewriteMiddleware } from "./invoice-folder";
 
 const router: IRouter = Router();
@@ -60,6 +63,7 @@ router.use(applicationsRouter);
 router.use(signingPublicRouter);
 router.use(requestInfoPublicRouter);
 router.use(intakePublicRouter);
+router.use(projectManagerPublicRouter);
 router.use(platUploadPublicRouter);
 router.use(driveFilesRouter);
 router.use(brandingRouter);
@@ -77,8 +81,13 @@ router.use(requireAuth);
 // the subscription gate needs an active (or trialing / retrying) plan once
 // Stripe billing is switched on.
 router.use(billingRouter);
+// The setup checklist is where a brand-new contractor starts, so it opens
+// before the trial does.
+router.use(onboardingRouter);
 router.use(requireActiveSubscription);
 
+router.use(connectRouter);
+router.use(projectManagerRouter);
 router.use(signingPrivateRouter);
 router.use(requestInfoPrivateRouter);
 

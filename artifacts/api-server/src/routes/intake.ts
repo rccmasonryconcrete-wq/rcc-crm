@@ -9,6 +9,7 @@ import { findExistingClient, acquireClientDedupLock } from "../lib/dedup";
 import { nextEstimateNumber, isEstimateNumberConflict } from "../lib/estimateNumber";
 import { validateBody } from "../lib/validateBody";
 import { paramString } from "../lib/requireString";
+import { DEFAULT_BRAND_COLOR, getCompanyProfile, readableOn, thankYouText } from "../lib/companyProfile";
 import { sendCustomerThankYouEmail } from "../lib/customerThankYouEmail";
 
 // Public, REUSABLE intake form. Unlike the per-customer request-info link
@@ -84,14 +85,29 @@ intakePublicRouter.get("/intake/:companyId", async (req, res) => {
       return;
     }
     const [company] = await db
-      .select({ id: companiesTable.id, name: companiesTable.name })
+      .select({ id: companiesTable.id, name: companiesTable.name, logoUrl: companiesTable.logoUrl })
       .from(companiesTable)
       .where(eq(companiesTable.id, companyId));
     if (!company) {
       res.status(404).json({ error: "Link not found" });
       return;
     }
-    res.json({ companyId: company.id, companyName: company.name });
+    const profile = await getCompanyProfile(company.id);
+    const color = profile.brandColor ?? DEFAULT_BRAND_COLOR;
+    res.json({
+      companyId: company.id,
+      companyName: company.name,
+      // Null = the contractor hasn't personalized this yet; the form keeps
+      // its standard look and wording.
+      brandColor: profile.brandColor,
+      onBrandColor: readableOn(color),
+      hasLogo: !!company.logoUrl,
+      headline: profile.intakeHeadline,
+      serviceArea: profile.serviceArea,
+      services: profile.services,
+      thankYouByEmail: thankYouText(company.name, profile.thankYouMessage, true),
+      thankYouNoEmail: thankYouText(company.name, profile.thankYouMessage, false),
+    });
   } catch (err) {
     console.error("Intake get error:", err);
     res.status(500).json({ error: "Failed to load form" });

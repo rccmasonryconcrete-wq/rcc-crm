@@ -1,6 +1,6 @@
 import { readFileSync } from "fs";
 import { join } from "path";
-import { db, companiesTable } from "@workspace/db";
+import { db, companiesTable, companyLogosTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { ObjectStorageService, ObjectNotFoundError } from "./objectStorage";
 
@@ -42,6 +42,10 @@ export interface CompanyLogo {
   isDefault: boolean;
 }
 
+// Logos uploaded since the move off Replit are stored in the database;
+// companies.logo_url then holds this marker instead of a storage path.
+export const DB_LOGO_URL = "db:logo";
+
 async function readObjectBytes(objectPath: string): Promise<{ buffer: Buffer; contentType: string } | null> {
   try {
     const file = await storage.getObjectEntityFile(objectPath);
@@ -64,7 +68,15 @@ export async function getCompanyLogo(companyId: number | null | undefined): Prom
       .select({ logoUrl: companiesTable.logoUrl })
       .from(companiesTable)
       .where(eq(companiesTable.id, companyId));
-    if (row?.logoUrl) {
+    if (row?.logoUrl === DB_LOGO_URL) {
+      const [stored] = await db
+        .select()
+        .from(companyLogosTable)
+        .where(eq(companyLogosTable.companyId, companyId));
+      if (stored) {
+        return { buffer: Buffer.from(stored.dataBase64, "base64"), contentType: stored.contentType, isDefault: false };
+      }
+    } else if (row?.logoUrl) {
       const data = await readObjectBytes(row.logoUrl);
       if (data) {
         return { buffer: data.buffer, contentType: data.contentType, isDefault: false };
@@ -77,7 +89,7 @@ export async function getCompanyLogo(companyId: number | null | undefined): Prom
 }
 
 export async function tryDeleteLogoObject(objectPath: string | null | undefined): Promise<void> {
-  if (!objectPath) return;
+  if (!objectPath || objectPath === DB_LOGO_URL) return;
   try {
     const file = await storage.getObjectEntityFile(objectPath);
     await file.delete({ ignoreNotFound: true });

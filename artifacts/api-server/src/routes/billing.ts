@@ -9,6 +9,7 @@ import {
   syncSubscription,
   trialDays,
 } from "../lib/billing";
+import { handleConnectEvent } from "../lib/connect";
 import { getPublicBaseUrl } from "../lib/publicBaseUrl";
 
 // Billing routes. They sit after requireAuth but BEFORE the subscription
@@ -149,7 +150,7 @@ router.post("/billing/portal", requireOfficeAdmin, async (req: Request, res: Res
 export default router;
 
 // Paths a locked-out company can still reach.
-const ALWAYS_ALLOWED = [/^\/billing(\/|$)/, /^\/auth(\/|$)/, /^\/branding(\/|$)/, /^\/healthz$/];
+const ALWAYS_ALLOWED = [/^\/billing(\/|$)/, /^\/auth(\/|$)/, /^\/branding(\/|$)/, /^\/onboarding(\/|$)/, /^\/healthz$/];
 
 // Blocks the office API for companies without an active subscription.
 export async function requireActiveSubscription(req: Request, res: Response, next: NextFunction) {
@@ -168,7 +169,46 @@ export async function requireActiveSubscription(req: Request, res: Response, nex
 // Stripe webhook. Mounted in app.ts with a raw body parser (Stripe signs
 // the exact bytes), before the JSON parser and before any auth.
 export async function stripeWebhookHandler(req: Request, res: Response) {
-  const secret = process.env.STRIPE_WEBHOOK_SECRET;
+  await handleWebhook(req, res, process.env.STRIPE_WEBHOOK_SECRET, handleBillingEvent);
+}
+
+// Second webhook, for events on contractors' connected accounts. Stripe
+// registers it separately ("Events from: Connected accounts") and signs it
+// with its own secret.
+export async function connectWebhookHandler(req: Request, res: Response) {
+  await handleWebhook(req, res, process.env.STRIPE_CONNECT_WEBHOOK_SECRET, handleConnectEvent);
+}
+
+async function handleBillingEvent(event: Stripe.Event): Promise<void> {
+  switch (event.type) {
+    case "checkout.session.completed": {
+      const session = event.data.object as Stripe.Checkout.Session;
+      if (session.mode === "subscription" && session.subscription) {
+        const subId =
+          typeof session.subscription === "string" ? session.subscription : session.subscription.id;
+        const sub = await stripe().subscriptions.retrieve(subId);
+        await syncSubscription(sub);
+      }
+      break;
+    }
+    case "customer.subscription.created":
+    case "customer.subscription.updated":
+    case "customer.subscription.deleted":
+    case "customer.subscription.paused":
+    case "customer.subscription.resumed":
+      await syncSubscription(event.data.object as Stripe.Subscription);
+      break;
+    default:
+      break;
+  }
+}
+
+async function handleWebhook(
+  req: Request,
+  res: Response,
+  secret: string | undefined,
+  handle: (event: Stripe.Event) => Promise<void>,
+) {
   if (!billingEnabled() || !secret) {
     res.status(400).json({ error: "Billing webhook not configured" });
     return;
@@ -198,27 +238,7 @@ export async function stripeWebhookHandler(req: Request, res: Response) {
   }
 
   try {
-    switch (event.type) {
-      case "checkout.session.completed": {
-        const session = event.data.object as Stripe.Checkout.Session;
-        if (session.mode === "subscription" && session.subscription) {
-          const subId =
-            typeof session.subscription === "string" ? session.subscription : session.subscription.id;
-          const sub = await stripe().subscriptions.retrieve(subId);
-          await syncSubscription(sub);
-        }
-        break;
-      }
-      case "customer.subscription.created":
-      case "customer.subscription.updated":
-      case "customer.subscription.deleted":
-      case "customer.subscription.paused":
-      case "customer.subscription.resumed":
-        await syncSubscription(event.data.object as Stripe.Subscription);
-        break;
-      default:
-        break;
-    }
+    await handle(event);
   } catch (err) {
     console.error(`[billing] Webhook ${event.type} failed:`, err);
     // 500 makes Stripe retry later.

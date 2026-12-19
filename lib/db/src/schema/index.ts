@@ -40,3 +40,5 @@ export * from "./marketing";
 export * from "./scheduler_runs";
 export * from "./login_rate_limits";
 export * from "./stripe_events";
+export * from "./company_profiles";
+export * from "./project_manager";

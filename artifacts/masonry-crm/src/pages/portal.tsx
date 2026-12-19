@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from "react";
-import { useParams, useLocation } from "wouter";
+import { useParams } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -29,6 +29,8 @@ import {
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useT, useLocaleFormatters } from "@/lib/i18n";
+import { companyLogoUrl } from "@/lib/brand-logo";
+import { ClientChat, ProjectProgress, useClientProject } from "@/components/client-project";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -127,7 +129,6 @@ const MILESTONE_LABEL_KEYS: Record<number, string> = {
 
 export default function Portal() {
   const { token } = useParams();
-  const [location] = useLocation();
   const { toast } = useToast();
   const t = useT();
   const { formatCurrency: fmtCurrency, formatDate: fmtDate, formatTime: fmtTime } = useLocaleFormatters();
@@ -135,7 +136,7 @@ export default function Portal() {
   const [data, setData] = useState<PortalData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [paymentSuccess, setPaymentSuccess] = useState(false);
+  const { project: clientProject, payment } = useClientProject(token);
 
   const [bookingDate, setBookingDate] = useState("");
   const [bookingTime, setBookingTime] = useState("");
@@ -160,9 +161,6 @@ export default function Portal() {
 
   useEffect(() => {
     if (!token) return;
-    const urlParams = new URLSearchParams(location.split("?")[1] || "");
-    if (urlParams.get("payment") === "success") setPaymentSuccess(true);
-
     apiFetch(`/portal/${token}`)
       .then(setData)
       .catch((e) => setError(e.message))
@@ -299,6 +297,10 @@ export default function Portal() {
   }
 
   const { client, invoices, quotes = [], jobs = [], availableDates, jobPhotos = [] } = data;
+  // Invoices are written for the full price; the server works out what is
+  // left once deposits are counted.
+  const owedOn = (inv: PortalInvoice) => clientProject?.invoiceOwed[inv.id] ?? Number(inv.balance);
+  const isPending = (inv: PortalInvoice) => !!clientProject?.pendingPayments.some((p) => p.invoiceId === inv.id);
   const contractInvoices = invoices.filter((inv) => {
     const attachments = inv.attachments || [];
     return attachments.some((a) => a.requiresSignature === true && !a.signedAt);
@@ -310,11 +312,11 @@ export default function Portal() {
       <header className="border-b border-border/40 bg-card/50 backdrop-blur-sm sticky top-0 z-10">
         <div className="max-w-4xl mx-auto px-4 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3 shrink-0">
-            <img
-              src={`${import.meta.env.BASE_URL.replace(/\/$/, "")}/api/branding/logo`}
-              alt={t("common.logoAlt")}
-              className="h-10 w-auto object-contain"
-            />
+            {clientProject?.company.hasLogo ? (
+              <img src={companyLogoUrl(clientProject.company.id)} alt={clientProject.company.name} className="h-10 w-auto max-w-[160px] object-contain" />
+            ) : (
+              <span className="font-display text-lg font-semibold">{clientProject?.company.name}</span>
+            )}
           </div>
           <div className="text-sm text-muted-foreground min-w-0 truncate text-right pl-3">
             {client.firstName} {client.lastName}
@@ -324,11 +326,11 @@ export default function Portal() {
       </header>
 
       {/* Payment success banner */}
-      {paymentSuccess && (
+      {(payment === "paid" || payment === "processing") && (
         <div className="bg-green-50 border-b border-green-200 dark:bg-green-950/30 dark:border-green-800">
           <div className="max-w-4xl mx-auto px-4 py-3 flex items-center gap-2 text-green-700 dark:text-green-400">
             <CheckCircle className="h-5 w-5 shrink-0" />
-            <span className="font-medium">{t("cportal.paymentReceived")}</span>
+            <span className="font-medium">{t(payment === "paid" ? "cproj.paid" : "cproj.processing")}</span>
           </div>
         </div>
       )}
@@ -338,6 +340,9 @@ export default function Portal() {
           <h1 className="text-3xl font-display font-bold">{t("cportal.welcome", { name: client.firstName })}</h1>
           <p className="text-muted-foreground mt-1">{t("cportal.intro")}</p>
         </div>
+
+        {token && clientProject && <ProjectProgress token={token} data={clientProject} />}
+        {token && clientProject && <ClientChat token={token} data={clientProject} />}
 
         {/* ── QUOTES ── */}
         {quotes.length > 0 && (
@@ -395,7 +400,7 @@ export default function Portal() {
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                       <JobStatusBadge status={job.status} />
-                      {!job.depositPaid && job.depositLink && (
+                      {!job.depositPaid && job.depositLink && !clientProject?.canPayOnline && (
                         <Button asChild size="sm" data-testid={`portal-job-deposit-${job.id}`}>
                           <a href={job.depositLink} target="_blank" rel="noopener noreferrer">
                             <CreditCard className="h-4 w-4 mr-1" /> {t("cportal.payDeposit")}
@@ -472,7 +477,7 @@ export default function Portal() {
                                 </div>
                                 <div className="flex items-center gap-2">
                                   <span className="font-semibold">{formatCurrency(m.amount)}</span>
-                                  {!m.paid && i === nextUnpaidMilestone && (
+                                  {!m.paid && i === nextUnpaidMilestone && clientProject?.canPayOnline && !isPending(inv) && (
                                     <Button
                                       size="sm"
                                       onClick={() => handlePay(inv.id, i)}
@@ -492,17 +497,22 @@ export default function Portal() {
                               <p className="text-sm text-muted-foreground">{t("cportal.totalLabel")}: {formatCurrency(inv.total)}</p>
                               <p className="text-sm text-muted-foreground">{t("cportal.paidLabel")}: {formatCurrency(inv.amountPaid)}</p>
                               <p className="font-semibold">{t("cportal.balanceLabel")}: {formatCurrency(inv.balance)}</p>
+                              {owedOn(inv) < Number(inv.balance) && (
+                                <p className="text-sm">{t("cproj.depositCounted", { amount: formatCurrency(owedOn(inv)) })}</p>
+                              )}
                             </div>
-                            {Number(inv.balance) > 0 && (
+                            {owedOn(inv) > 0 && clientProject?.canPayOnline && (isPending(inv) ? (
+                              <Badge variant="outline">{t("cproj.payPending")}</Badge>
+                            ) : (
                               <Button
                                 onClick={() => handlePay(inv.id)}
                                 disabled={payingInvoiceId === inv.id}
                                 className="w-full sm:w-auto"
                               >
                                 {payingInvoiceId === inv.id ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <CreditCard className="h-4 w-4 mr-2" />}
-                                {t("cportal.pay", { amount: formatCurrency(inv.balance) })}
+                                {t("cportal.pay", { amount: formatCurrency(owedOn(inv)) })}
                               </Button>
-                            )}
+                            ))}
                           </div>
                         )}
 

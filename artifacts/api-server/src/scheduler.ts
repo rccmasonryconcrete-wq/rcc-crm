@@ -13,6 +13,7 @@ import { runMarketingAutoSweep, runMarketingReplySweep } from "./routes/marketin
 import { sweepPlatUploadReminders } from "./lib/platUploadReminder";
 import { sweepStaleAuthTokens } from "./lib/staleAuthTokenSweep";
 import { sweepAutoCloseTimeEntries } from "./lib/timeEntryAutoClose";
+import { runProjectManagerSweep } from "./lib/projectManager";
 import { sweepExpiredAuditLogEntries } from "./lib/auditLogRetentionSweep";
 
 // RCC's users are in US (Eastern) timezones while the server runs UTC. The
@@ -490,6 +491,24 @@ export function startScheduler() {
     }
     void runDueSweeps();
   }, 60_000);
+
+  // Every 15 minutes in the daytime: the AI project manager looks for
+  // projects that moved, reminders that are due and questions to ask. Only
+  // companies that switched it on are touched. Each email is claimed in the
+  // database before it is sent, so overlapping runs can't repeat one.
+  let pmRunning = false;
+  cron.schedule("*/15 * * * *", async () => {
+    const now = easternNow();
+    if (pmRunning || now.hour < 9 || now.hour >= 19) return;
+    pmRunning = true;
+    try {
+      await runProjectManagerSweep(now.date);
+    } catch (err) {
+      console.error("[Scheduler] Project manager sweep failed:", err);
+    } finally {
+      pmRunning = false;
+    }
+  });
 
   // Every 15 minutes: marketing auto-run sweep. Each enabled company has an
   // Eastern HH:MM run time; the sweep fires once per Eastern day per company

@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { CheckCircle, AlertCircle, Loader2, Camera, X, Send } from "lucide-react";
 import { useT } from "@/lib/i18n";
+import { companyLogoUrl } from "@/lib/brand-logo";
 import { trackEvent } from "@/lib/analytics";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
@@ -95,9 +96,14 @@ export default function Intake() {
 
   const [loading, setLoading] = useState(true);
   const [companyName, setCompanyName] = useState<string | null>(null);
+  const [look, setLook] = useState<{
+    companyId?: number; brandColor?: string | null; onBrandColor?: string; hasLogo?: boolean; headline?: string | null;
+    serviceArea?: string | null; services?: string[]; thankYouByEmail?: string; thankYouNoEmail?: string;
+  }>({});
   const [status, setStatus] = useState<"ok" | "not_found" | "error">("ok");
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [sentWithEmail, setSentWithEmail] = useState(false);
 
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
@@ -120,10 +126,11 @@ export default function Intake() {
           setLoading(false);
           return;
         }
-        const data = (await res.json().catch(() => null)) as { companyName?: string } | null;
+        const data = (await res.json().catch(() => null)) as (typeof look & { companyName?: string }) | null;
         if (data && typeof data.companyName === "string" && data.companyName.trim()) {
           setCompanyName(data.companyName.trim());
         }
+        if (data) setLook(data);
         setStatus("ok");
       } catch {
         setStatus("error");
@@ -135,6 +142,8 @@ export default function Intake() {
   const hasAnyContent =
     !!firstName.trim() || !!lastName.trim() || !!email.trim() || !!phone.trim() ||
     !!address.trim() || !!projectType || !!description.trim() || photos.length > 0;
+
+  const brandStyle = look.brandColor ? { background: look.brandColor, color: look.onBrandColor } : undefined;
 
   async function addPhotos(e: React.ChangeEvent<HTMLInputElement>) {
     const files = e.target.files;
@@ -202,6 +211,7 @@ export default function Intake() {
       }
 
       trackEvent("customer_form_submitted", { form_type: "intake" });
+      setSentWithEmail(!!email.trim());
       setSubmitted(true);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : t("req.err.generic");
@@ -254,8 +264,8 @@ export default function Intake() {
           <CardContent className="pt-8 pb-8 text-center">
             <CheckCircle className="h-12 w-12 text-green-600 mx-auto mb-4" />
             <h2 className="text-xl font-bold mb-2">{t("req.thanks.title")}</h2>
-            <p className="text-muted-foreground mb-6">
-              {t("intake.thanks.desc")}
+            <p className="text-muted-foreground mb-6 whitespace-pre-line">
+              {(sentWithEmail ? look.thankYouByEmail : look.thankYouNoEmail) ?? t("intake.thanks.desc")}
             </p>
             <Button
               type="button"
@@ -275,11 +285,16 @@ export default function Intake() {
     <div className="min-h-screen bg-[#f5f3f0] py-8 px-4">
       <div className="max-w-lg mx-auto">
         <div className="text-center mb-6">
-          <div className="inline-flex items-center justify-center w-16 h-16 bg-[#5C1A0B] rounded-2xl mb-4">
-            <span className="text-white font-bold text-xl" data-testid="text-company-badge">{companyBadge(companyName)}</span>
-          </div>
-          <h1 className="text-2xl font-bold text-gray-900">{t("intake.heading")}</h1>
+          {look.hasLogo && look.companyId ? (
+            <img src={companyLogoUrl(look.companyId)} alt={companyName ?? ""} className="mx-auto mb-4 h-20 max-w-[240px] object-contain" />
+          ) : (
+            <div className="inline-flex items-center justify-center w-16 h-16 bg-[#5C1A0B] rounded-2xl mb-4" style={brandStyle}>
+              <span className="text-white font-bold text-xl" style={brandStyle && { color: brandStyle.color }} data-testid="text-company-badge">{companyBadge(companyName)}</span>
+            </div>
+          )}
+          <h1 className="text-2xl font-bold text-gray-900">{look.headline || t("intake.heading")}</h1>
           <p className="text-gray-600 mt-1">{t("intake.subtitle")}</p>
+          {look.serviceArea && <p className="text-gray-600 mt-1">{look.serviceArea}</p>}
         </div>
 
         <Card>
@@ -319,6 +334,9 @@ export default function Intake() {
                   placeholder={t("req.emailPlaceholder")}
                   data-testid="input-email"
                 />
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {hasAnyContent && !email.trim() ? t("intake.emailMissing") : t("intake.emailHint")}
+                </p>
               </div>
 
               <div>
@@ -353,9 +371,11 @@ export default function Intake() {
                     <SelectValue placeholder={t("req.selectProjectType")} />
                   </SelectTrigger>
                   <SelectContent>
-                    {PROJECT_TYPES.map((type) => (
-                      <SelectItem key={type.value} value={type.value}>{t(type.labelKey)}</SelectItem>
-                    ))}
+                    {look.services?.length
+                      ? look.services.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)
+                      : PROJECT_TYPES.map((type) => (
+                          <SelectItem key={type.value} value={type.value}>{t(type.labelKey)}</SelectItem>
+                        ))}
                   </SelectContent>
                 </Select>
               </div>
@@ -434,6 +454,7 @@ export default function Intake() {
                 type="submit"
                 disabled={submitting || preparingPhotos || !hasAnyContent}
                 className="w-full h-12 bg-[#5C1A0B] hover:bg-[#5C1A0B]/90 text-white text-base"
+                style={brandStyle}
                 data-testid="button-submit-intake"
               >
                 {submitting ? (

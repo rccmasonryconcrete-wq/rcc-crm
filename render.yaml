@@ -33,7 +33,7 @@ services:
         value: https://rcccrm.com
       - key: ADMIN_EMAIL           # office address for admin notices
         sync: false
-      - key: ANTHROPIC_API_KEY     # optional: AI features
+      - key: ANTHROPIC_API_KEY     # AI features, including the project manager's client chat
         sync: false
       # Subscription billing (Stripe). Billing stays off until these are set.
       - key: STRIPE_SECRET_KEY     # sk_test_... (Sandbox) or sk_live_...
@@ -41,6 +41,15 @@ services:
       - key: STRIPE_PRICE_ID       # price_... of the $19/month plan
         sync: false
       - key: STRIPE_WEBHOOK_SECRET # whsec_... from the webhook endpoint
+        sync: false
+      # Contractors' own Stripe accounts (client payments): a second webhook,
+      # /api/billing/connect-webhook, set to "Events from: Connected accounts".
+      - key: STRIPE_CONNECT_WEBHOOK_SECRET
+        sync: false
+      # Email (resend.com). EMAIL_FROM must be on a domain verified there.
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM            # for example updates@rcccrm.com
         sync: false
       - key: ALLOW_PUBLIC_COMPANY_SIGNUP  # set to true when you're ready for new contractors to sign up
         sync: false

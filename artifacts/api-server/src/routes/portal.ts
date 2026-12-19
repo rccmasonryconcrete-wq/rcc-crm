@@ -2,6 +2,8 @@ import { Router, type IRouter } from "express";
 import { db, clientsTable, invoicesTable, scheduleTable, jobsTable, jobPhotosTable, estimatesTable, signingTokensTable, jobDepositsTable, type Invoice } from "@workspace/db";
 import { eq, and, gte, lte, sql, inArray, desc } from "drizzle-orm";
 import { computeDepositAuto } from "../lib/depositAuto";
+import { confirmClientPayment, getJobDeposit, invoiceOwedCents, PaymentError, startClientPayment } from "../lib/connect";
+import { getTrustedPublicBaseUrl } from "../lib/publicBaseUrl";
 
 interface PaymentMilestone {
   label: string;
@@ -278,6 +280,46 @@ router.post("/portal/:token/book", async (req, res) => {
   }
 });
 
+router.post("/portal/:token/jobs/:jobId/pay-deposit", async (req, res) => {
+  try {
+    const client = await getClientByToken(req.params.token);
+    if (!client) { res.status(404).json({ error: "Portal not found" }); return; }
+    const jobId = parseInt(req.params.jobId, 10);
+    const deposit = Number.isFinite(jobId) ? await getJobDeposit(client.companyId, client.id, jobId) : null;
+    if (!deposit) { res.status(404).json({ error: "Job not found" }); return; }
+    if (deposit.settled) { res.status(400).json({ error: "The deposit has already been paid. Thank you!" }); return; }
+    const url = await startClientPayment({
+      companyId: client.companyId,
+      client,
+      kind: "deposit",
+      amountCents: deposit.due.remainingCents,
+      description: `Deposit: ${deposit.job.title}`,
+      jobId,
+      baseUrl: getTrustedPublicBaseUrl(req),
+    });
+    res.json({ url });
+  } catch (err: unknown) {
+    if (err instanceof PaymentError) { res.status(400).json({ error: err.message }); return; }
+    console.error("Portal deposit error:", err);
+    res.status(500).json({ error: "We couldn't open the payment page. Please try again." });
+  }
+});
+
+// The client is back from Stripe. Ask Stripe what happened rather than
+// trusting the address bar; the webhook records the same thing on its own.
+router.post("/portal/:token/payments/confirm", async (req, res) => {
+  try {
+    const client = await getClientByToken(req.params.token);
+    if (!client) { res.status(404).json({ error: "Portal not found" }); return; }
+    const status = await confirmClientPayment(client.companyId, client.id, String(req.body?.sessionId ?? ""));
+    if (!status) { res.status(404).json({ error: "Payment not found" }); return; }
+    res.json({ status });
+  } catch (err: unknown) {
+    console.error("Portal payment confirm error:", err);
+    res.status(500).json({ error: "We couldn't check the payment yet." });
+  }
+});
+
 router.post("/portal/:token/invoices/:invoiceId/pay", async (req, res) => {
   try {
     const client = await getClientByToken(req.params.token);
@@ -323,11 +365,23 @@ router.post("/portal/:token/invoices/:invoiceId/pay", async (req, res) => {
 
     if (amountCents < 50) { res.status(400).json({ error: "Amount too small" }); return; }
 
-    res.status(501).json({ error: "Payment processing not configured. Square integration coming soon." });
+    // Never ask for more than is still owed once deposits are counted.
+    amountCents = Math.min(amountCents, await invoiceOwedCents(invoice));
+    const url = await startClientPayment({
+      companyId: client.companyId,
+      client,
+      kind: "invoice",
+      amountCents,
+      description,
+      invoiceId: invoice.id,
+      milestoneIndex: milestoneIndex ?? null,
+      baseUrl: getTrustedPublicBaseUrl(req),
+    });
+    res.json({ url });
   } catch (err: unknown) {
+    if (err instanceof PaymentError) { res.status(400).json({ error: err.message }); return; }
     console.error("Portal pay error:", err);
-    const message = err instanceof Error ? err.message : "Failed to create payment session";
-    res.status(500).json({ error: message });
+    res.status(500).json({ error: "We couldn't open the payment page. Please try again." });
   }
 });
 

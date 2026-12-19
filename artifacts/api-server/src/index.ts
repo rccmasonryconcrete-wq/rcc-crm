@@ -42,6 +42,7 @@ import {
   applyAddIdempotencyKeys,
   applyCompaniesMigration,
   applyAddCompaniesBilling,
+  applyAddProjectManagerTables,
   applyRemoveSharedEmployeePin,
   applyEstimateCountersMigration,
   applyInvoiceCountersMigration,
@@ -960,6 +961,9 @@ async function startServer(): Promise<void> {
       // Certified-payroll columns are read by every jobs SELECT, so their
       // DDL must land before traffic is served.
       await ensureCertifiedPayrollTables();
+      // The intake form, client page and setup checklist read these tables.
+      await ensureStartupMigrationsTable();
+      await runOnce("add_project_manager_tables", () => applyAddProjectManagerTables());
       // Every-boot production drift repair: the orphaned PIN trigger 500s
       // ALL companies UPDATEs (settings saves, marketing stamps, company
       // creation), so it must be gone — and admin setup codes recovered —
