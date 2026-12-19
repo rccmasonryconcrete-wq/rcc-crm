@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocation, useParams, Link } from "wouter";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -17,10 +16,6 @@ import {
   Phone,
   Mail,
   CalendarDays,
-  FileText,
-  Paperclip,
-  Upload,
-  Image as ImageIcon,
   Loader2,
   DollarSign,
   ClipboardList,
@@ -42,12 +37,6 @@ async function apiFetch<T = unknown>(path: string, init?: RequestInit): Promise<
     throw new Error(typeof body.error === "string" ? body.error : translate("lead.requestFailed", { status: res.status }));
   }
   return body as T;
-}
-
-function workerFileUrl(driveFileId: string | null | undefined): string {
-  const token = localStorage.getItem("workerToken") ?? "";
-  if (driveFileId) return `${BASE}/api/drive/files/${driveFileId}?token=${encodeURIComponent(token)}`;
-  return "";
 }
 
 // Localised payout formatter. Spanish locale uses "1.234,56" grouping
@@ -91,20 +80,6 @@ interface LeadDetail {
   payout?: number | null;
 }
 
-interface LeadAttachment {
-  // Worker-uploaded rows have a numeric DB id; customer-supplied photos
-  // are synthetic rows with a string id like `customer:<driveFileId>`.
-  id: number | string;
-  leadId: number;
-  driveFileId: string;
-  fileName: string;
-  fileType: string | null;
-  kind: string;
-  notes: string | null;
-  createdAt: string;
-  source?: "worker" | "customer";
-}
-
 export default function WorkerLeadDetail() {
   const params = useParams<{ leadId: string }>();
   const leadId = Number(params.leadId);
@@ -120,20 +95,9 @@ export default function WorkerLeadDetail() {
     if (!localStorage.getItem("workerToken")) navigate("/worker-portal");
   }, [navigate]);
 
-  const [importOpen, setImportOpen] = useState(false);
-  const [importNotes, setImportNotes] = useState("");
-  const [uploading, setUploading] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
   const { data: lead, isLoading, error } = useQuery<LeadDetail>({
     queryKey: ["worker-lead", leadId],
     queryFn: () => apiFetch<LeadDetail>(`/worker-portal/leads/${leadId}`),
-    enabled: Number.isFinite(leadId),
-  });
-
-  const { data: attachments } = useQuery<LeadAttachment[]>({
-    queryKey: ["worker-lead-attachments", leadId],
-    queryFn: () => apiFetch<LeadAttachment[]>(`/worker-portal/leads/${leadId}/attachments`),
     enabled: Number.isFinite(leadId),
   });
 
@@ -162,38 +126,6 @@ export default function WorkerLeadDetail() {
   });
 
   const [confirmCompleteOpen, setConfirmCompleteOpen] = useState(false);
-
-  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setUploading(true);
-    try {
-      const formData = new FormData();
-      formData.append("file", file);
-      if (importNotes.trim()) formData.append("notes", importNotes.trim());
-      const token = localStorage.getItem("workerToken") ?? "";
-      const res = await fetch(
-        `${BASE}/api/worker-portal/leads/${leadId}/attachments/upload`,
-        {
-          method: "POST",
-          headers: { Authorization: `Bearer ${token}` },
-          body: formData,
-        },
-      );
-      const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-      if (!res.ok) {
-        throw new Error(typeof body.error === "string" ? body.error : t("lead.uploadFailedStatus", { status: res.status }));
-      }
-      qc.invalidateQueries({ queryKey: ["worker-lead-attachments", leadId] });
-      setImportOpen(false);
-      setImportNotes("");
-    } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : t("wld.import.uploadFailed"));
-    } finally {
-      setUploading(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
-    }
-  };
 
   if (!Number.isFinite(leadId)) {
     return (
@@ -413,100 +345,6 @@ export default function WorkerLeadDetail() {
           )}
         </section>
 
-        {/* Files / attachments */}
-        <section
-          className="bg-card border border-border/50 rounded-2xl p-4 shadow-sm space-y-3"
-          data-testid="card-files"
-        >
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-foreground flex items-center gap-2">
-              <Paperclip className="h-4 w-4 text-primary" />
-              {t("wld.files")} {attachments && attachments.length > 0 ? `(${attachments.length})` : ""}
-            </h2>
-            <Button
-              size="sm"
-              variant="outline"
-              className="rounded-xl text-xs"
-              onClick={() => {
-                setImportNotes("");
-                setImportOpen(true);
-              }}
-              data-testid="button-import-file"
-            >
-              <Upload className="h-3 w-3 mr-1" /> {t("wld.import")}
-            </Button>
-          </div>
-          {!attachments || attachments.length === 0 ? (
-            <p className="text-sm text-muted-foreground italic">
-              {t("wld.noFiles")}
-            </p>
-          ) : (
-            <ul className="space-y-2" data-testid="list-attachments">
-              {attachments.map((a) => {
-                const isImage = a.kind === "photo";
-                const isCustomer = a.source === "customer";
-                if (isImage) {
-                  return (
-                    <li
-                      key={a.id}
-                      className="bg-secondary/40 rounded-lg p-2"
-                      data-testid={`attachment-${a.id}`}
-                    >
-                      <a
-                        href={workerFileUrl(a.driveFileId)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="block group"
-                      >
-                        <div className="relative aspect-video w-full overflow-hidden rounded-md border border-border/50 bg-muted/30">
-                          <img
-                            src={workerFileUrl(a.driveFileId)}
-                            alt={a.fileName}
-                            loading="lazy"
-                            decoding="async"
-                            className="h-full w-full object-cover"
-                            data-testid={`attachment-thumb-${a.id}`}
-                          />
-                          {isCustomer && (
-                            <span
-                              className="absolute bottom-1 left-1 text-[10px] bg-black/60 text-white rounded px-1.5 py-0.5 leading-tight"
-                              data-testid={`attachment-customer-badge-${a.id}`}
-                            >
-                              {t("wld.customerBadge")}
-                            </span>
-                          )}
-                        </div>
-                        <div className="mt-1 flex items-center gap-2 text-xs">
-                          <ImageIcon className="h-3.5 w-3.5 text-primary shrink-0" />
-                          <span className="flex-1 truncate text-foreground group-hover:underline">
-                            {a.fileName}
-                          </span>
-                        </div>
-                      </a>
-                    </li>
-                  );
-                }
-                return (
-                  <li
-                    key={a.id}
-                    className="flex items-center gap-2 text-sm bg-secondary/40 rounded-lg px-3 py-2"
-                    data-testid={`attachment-${a.id}`}
-                  >
-                    <FileText className="h-4 w-4 text-primary shrink-0" />
-                    <a
-                      href={workerFileUrl(a.driveFileId)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex-1 truncate text-foreground hover:underline"
-                    >
-                      {a.fileName}
-                    </a>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
         {/* Mark Complete — sends the job back to the office for invoicing.
             We open a small confirm dialog first so a thumb-tap doesn't
             accidentally close the job out, since this is a one-way action
@@ -579,77 +417,6 @@ export default function WorkerLeadDetail() {
               ) : (
                 t("wld.confirmYes")
               )}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Import modal */}
-      <Dialog
-        open={importOpen}
-        onOpenChange={(open) => {
-          if (!open) {
-            setImportOpen(false);
-            setImportNotes("");
-          }
-        }}
-      >
-        <DialogContent className="sm:max-w-sm rounded-2xl p-0 overflow-hidden border-border/50 shadow-2xl flex flex-col max-h-[90vh]">
-          <div className="bg-secondary/50 p-5 border-b border-border/50 shrink-0">
-            <DialogTitle className="text-lg font-display flex items-center gap-2">
-              <Paperclip className="h-4 w-4 text-primary" /> {t("wld.import.title")}
-            </DialogTitle>
-          </div>
-          <div className="p-5 space-y-4 overflow-y-auto min-h-0 flex-1">
-            <p className="text-sm text-muted-foreground">
-              {t("wld.import.body")}
-            </p>
-            <div className="space-y-2">
-              <label className="text-sm font-medium">{t("wld.import.notesLabel")}</label>
-              <Input
-                value={importNotes}
-                onChange={(e) => setImportNotes(e.target.value)}
-                className="rounded-xl bg-background"
-                placeholder={t("wld.import.notesPlaceholder")}
-                data-testid="input-attachment-notes"
-              />
-            </div>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*,application/pdf,.doc,.docx,.xls,.xlsx,.txt,.csv"
-              hidden
-              onChange={handleFileSelect}
-              data-testid="input-attachment-file"
-            />
-            <Button
-              className="w-full rounded-xl"
-              disabled={uploading}
-              onClick={() => fileInputRef.current?.click()}
-              data-testid="button-pick-attachment"
-            >
-              {uploading ? (
-                <>
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" /> {t("common.uploading")}
-                </>
-              ) : (
-                <>
-                  <Upload className="h-4 w-4 mr-2" /> {t("wld.import.choose")}
-                </>
-              )}
-            </Button>
-          </div>
-          <DialogFooter className="p-5 border-t border-border/50 bg-background shrink-0">
-            <Button
-              variant="outline"
-              className="rounded-xl"
-              disabled={uploading}
-              onClick={() => {
-                setImportOpen(false);
-                setImportNotes("");
-              }}
-            >
-              {t("common.cancel")}
             </Button>
           </DialogFooter>
         </DialogContent>

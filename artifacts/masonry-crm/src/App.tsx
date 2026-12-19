@@ -28,17 +28,8 @@ import Portal from "@/pages/portal";
 import Workers from "@/pages/workers";
 import Bookkeeping from "@/pages/bookkeeping";
 import WorkerPortalLogin from "@/pages/worker-portal";
-import WorkerDashboard from "@/pages/worker-dashboard";
+import WorkerJobBoard from "@/pages/worker-job-board";
 import WorkerLeadDetail from "@/pages/worker-lead-detail";
-import WorkerMyJobs from "@/pages/worker-my-jobs";
-import WorkerJobFolder from "@/pages/worker-job-folder";
-import WorkerOpenJobs from "@/pages/worker-open-jobs";
-import WorkerOpenJobDetail from "@/pages/worker-open-job-detail";
-import WorkerImportantTasks from "@/pages/worker-important-tasks";
-import WorkerPMCalendar from "@/pages/worker-pm-calendar";
-import WorkerPMClients from "@/pages/worker-pm-clients";
-import WorkerPMOperations from "@/pages/worker-pm-operations";
-import WorkerPMWorkers from "@/pages/worker-pm-workers";
 import Reminders from "@/pages/reminders";
 import PlReports from "@/pages/pl-reports";
 import PayrollTab from "@/pages/payroll-tab";
@@ -220,34 +211,11 @@ function EmployeeRouter() {
   return (
     <Layout mode="employee">
       <Switch>
-        {/* Each old dashboard tab is its own route now, so the sidebar can
-            deep-link into a section and the browser back button works. */}
-        <Route path="/worker-portal/jobs">{() => <WorkerDashboard section="jobs" />}</Route>
-        <Route path="/worker-portal/time">{() => <WorkerDashboard section="time" />}</Route>
-        <Route path="/worker-portal/calendar">{() => <WorkerDashboard section="calendar" />}</Route>
-        <Route path="/worker-portal/active">{() => <WorkerDashboard section="active" />}</Route>
-        <Route path="/worker-portal/profile">{() => <WorkerDashboard section="profile" />}</Route>
-        {/* Worker job history + read-only (financially redacted) job folder. */}
-        <Route path="/worker-portal/my-jobs" component={WorkerMyJobs} />
-        <Route path="/worker-portal/my-jobs/:jobId" component={WorkerJobFolder} />
-        <Route path="/worker-portal/open-jobs" component={WorkerOpenJobs} />
-        <Route path="/worker-portal/open-jobs/:jobId" component={WorkerOpenJobDetail} />
-        {/* Legacy tabbed-dashboard URL — send old bookmarks to the first section. */}
-        <Route path="/worker-portal/dashboard">{() => <RedirectTo to="/worker-portal/jobs" />}</Route>
-        {/* Worker notification inbox, opened from the header bell. */}
-        <Route path="/worker-portal/tasks" component={WorkerImportantTasks} />
+        {/* Crew see their assigned jobs and nothing else. Every older crew
+            address (time clock, calendar, open jobs...) lands here too. */}
+        <Route path="/worker-portal/jobs" component={WorkerJobBoard} />
         <Route path="/worker-portal/leads/:leadId" component={WorkerLeadDetail} />
-        {/* The PM hub tile grid is retired — its destinations live in the
-            sidebar now, so the hub URL lands on the first PM section. */}
-        <Route path="/worker-portal/pm">{() => <RedirectTo to="/worker-portal/pm/calendar" />}</Route>
-        <Route path="/worker-portal/pm/calendar" component={WorkerPMCalendar} />
-        <Route path="/worker-portal/pm/clients" component={WorkerPMClients} />
-        <Route path="/worker-portal/pm/operations" component={WorkerPMOperations} />
-        <Route path="/worker-portal/pm/workers" component={WorkerPMWorkers} />
-        <Route>{() => {
-          window.location.href = import.meta.env.BASE_URL.replace(/\/$/, "") + "/worker-portal/jobs";
-          return null;
-        }}</Route>
+        <Route>{() => <RedirectTo to="/worker-portal/jobs" />}</Route>
       </Switch>
     </Layout>
   );

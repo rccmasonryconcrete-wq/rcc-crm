@@ -1,8 +1,6 @@
 import { Link, useLocation } from "wouter";
 import { 
   LayoutDashboard, 
-  HardHat, 
-  FileText, 
   Receipt, 
   Menu,
   BookOpen,
@@ -22,7 +20,6 @@ import {
   History,
   Megaphone,
   Hammer,
-  ClipboardCheck,
   Clock3,
   CalendarDays,
   Users,
@@ -38,7 +35,6 @@ import { Sheet, SheetContent, SheetTrigger, SheetTitle } from "@/components/ui/s
 import { useAuthContext } from "@/components/auth-provider";
 import { LanguageToggleSidebar, useT } from "@/lib/i18n";
 import { NotificationBell } from "@/components/notification-bell";
-import { WorkerNotificationBell } from "@/components/worker-notification-bell";
 import { apiGet } from "@/lib/api";
 import { companyLogoUrl } from "@/lib/brand-logo";
 import { useListRtpLeads, useListInvoices, useListJobs } from "@workspace/api-client-react";
@@ -142,13 +138,7 @@ const adminNavigation: NavEntry[] = [
 ];
 
 const workerNavigation: NavEntry[] = [
-  { name: "Jobs", nameKey: "wd.tabs.jobs", href: "/worker-portal/jobs", icon: Folder },
-  { name: "My Jobs", nameKey: "wd.tabs.myJobs", href: "/worker-portal/my-jobs", icon: Briefcase },
-  { name: "Open Jobs", nameKey: "wd.tabs.openJobs", href: "/worker-portal/open-jobs", icon: SearchCheck },
-  { name: "Time", nameKey: "wd.tabs.time", href: "/worker-portal/time", icon: Clock3 },
-  { name: "Calendar", nameKey: "wd.tabs.calendar", href: "/worker-portal/calendar", icon: CalendarDays },
-  { name: "Active Jobs", nameKey: "wd.tabs.active", href: "/worker-portal/active", icon: Hammer },
-  { name: "Profile", nameKey: "wd.tabs.profile", href: "/worker-portal/profile", icon: UserCog },
+  { name: "Jobs", nameKey: "wd.assignedTitle", href: "/worker-portal/jobs", icon: Briefcase },
 ];
 const foremanNavigation: NavEntry[] = [
   { name: "Today", nameKey: "nav.today", href: "/", icon: LayoutDashboard },
@@ -299,33 +289,6 @@ export function Layout({ children, mode }: { children: React.ReactNode; mode: "a
     inProgress: inProgressCount,
     invoices: pendingInvoiceCount,
   };
-  // Worker-portal identity for the employee sidebar: role decides whether we
-  // show the regular worker sections or the PM/foreman destinations, and
-  // classification gates the W2-only Time entry. Shares the ["worker-me"]
-  // query key with the worker pages so the cache is reused and role gating
-  // stays consistent with what the pages themselves verify.
-  const workerToken = typeof window !== "undefined" ? localStorage.getItem("workerToken") : null;
-  const { data: workerMe } = useQuery<{ role?: string; classification?: string }>({
-    queryKey: ["worker-me"],
-    queryFn: async () => {
-      const res = await fetch(`${import.meta.env.BASE_URL.replace(/\/$/, "")}/api/worker-portal/me`, {
-        headers: { Authorization: `Bearer ${localStorage.getItem("workerToken") ?? ""}` },
-      });
-      if (!res.ok) throw new Error(`Request failed (${res.status})`);
-      return res.json() as Promise<{ role?: string; classification?: string }>;
-    },
-    enabled: mode === "employee" && !!workerToken,
-  });
-  // Fall back to the login-time cached role so the sidebar doesn't flash the
-  // wrong section list while /me is in flight.
-  const storedWorkerRole = typeof window !== "undefined" ? localStorage.getItem("workerRole") : null;
-  const workerRole = workerMe?.role ?? storedWorkerRole ?? undefined;
-  const isWorkerPm = workerRole === "foreman" || workerRole === "project_manager";
-  const employeeNavigation = isWorkerPm
-    ? workerPmNavigation
-    : workerNavigation.filter(
-        (e) => isGroup(e) || e.href !== "/worker-portal/time" || workerMe?.classification === "w2",
-      );
   // Foremen / PMs share the admin Layout (mode="admin") via AdminRouter.
   // The audit-log entry stays admin-only — only sessions whose admin PIN
   // has been verified (`verifiedPortal === "admin"`) see it. Worker
@@ -333,7 +296,7 @@ export function Layout({ children, mode }: { children: React.ReactNode; mode: "a
   // entry from foremen and PMs without depending on stale localStorage.
   const isAdminVerified = verifiedPortal === "admin";
   const baseNavigation =
-    mode === "admin" ? adminNavigation : mode === "foreman" ? foremanNavigation : employeeNavigation;
+    mode === "admin" ? adminNavigation : mode === "foreman" ? foremanNavigation : workerNavigation;
   const navigation = mode === "admin" && !isAdminVerified
     ? baseNavigation.filter((e) => isGroup(e) || e.href !== "/audit-log")
     : baseNavigation;
@@ -473,10 +436,6 @@ export function Layout({ children, mode }: { children: React.ReactNode; mode: "a
           </div>
           <div className="ml-auto flex items-center gap-2">
             {mode === "admin" && <NotificationBell />}
-            {/* Worker-facing bell: badge with unread count, navigates to the
-                Important Tasks inbox. Lives in the Layout header so it's in
-                the top-right of every worker view. */}
-            {mode === "employee" && <WorkerNotificationBell />}
           </div>
         </div>
 
@@ -548,11 +507,3 @@ export function PageHeader({ title, description, children }: { title: string, de
     </div>
   );
 }
-
-const workerPmNavigation: NavEntry[] = [
-  { name: "Calendar", nameKey: "pm.tile.calendar.title", href: "/worker-portal/pm/calendar", icon: CalendarDays },
-  { name: "Clients", nameKey: "pm.tile.clients.title", href: "/worker-portal/pm/clients", icon: Users },
-  { name: "Operations", nameKey: "pm.tile.operations.title", href: "/worker-portal/pm/operations", icon: ClipboardList },
-  { name: "Workers", nameKey: "pm.tile.workers.title", href: "/worker-portal/pm/workers", icon: HardHat },
-  { name: "My Jobs", nameKey: "pm.tile.myjobs.title", href: "/worker-portal/jobs", icon: Briefcase },
-];
